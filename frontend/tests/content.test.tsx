@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { ProjectCard } from "@/components/project-card";
+import { dictionaries, formatDate, switchLocalePath } from "@/lib/i18n";
+import { projectQuery, projectsHref } from "@/lib/project-query";
+import { safeUrl } from "@/lib/utils";
+import type { Project } from "@/lib/models";
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+const project: Project = {
+  id: "test",
+  slug: "test-project",
+  title: "Test project",
+  summary: "A test fixture, never shipped as portfolio data.",
+  imageUrl: null,
+  githubUrl: null,
+  demoUrl: null,
+  isFeatured: true,
+  category: { slug: "full-stack", name: "Full-stack" },
+  technologies: ["C#"],
+};
+describe("localized content", () => {
+  it.each(["en", "tr"] as const)(
+    "renders project links and optional assets truthfully in %s",
+    (locale) => {
+      render(<ProjectCard locale={locale} project={project} index={0} />);
+      expect(
+        screen.getByRole("link", { name: dictionaries[locale].details }),
+      ).toHaveAttribute("href", `/${locale}/projects/test-project`);
+      expect(
+        screen.queryByText(dictionaries[locale].live),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(dictionaries[locale].repository),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole("img")).toHaveAccessibleName(
+        `Test project — ${dictionaries[locale].concept}`,
+      );
+    },
+  );
+  it("switches locale while preserving nested routes", () => {
+    expect(switchLocalePath("/en/projects/recomind", "tr")).toBe(
+      "/tr/projects/recomind",
+    );
+    expect(switchLocalePath("/tr", "en")).toBe("/en");
+  });
+  it("formats date precision without inventing days", () => {
+    expect(formatDate("2022-01-01", "tr", "year")).toBe("2022");
+    expect(formatDate("2026-07-01", "en")).toBe("Jul 2026");
+  });
+  it("bounds pagination and rejects malformed categories", () => {
+    expect(projectQuery({ page: "-1", category: "../admin" })).toEqual({
+      page: 1,
+      category: "",
+    });
+    expect(projectQuery({ page: "10001" }).page).toBe(1);
+    expect(projectQuery({ page: "2", category: "full-stack" })).toEqual({
+      page: 2,
+      category: "full-stack",
+    });
+    expect(projectsHref("tr", 2, "full-stack")).toBe(
+      "/tr/projects?page=2&category=full-stack",
+    );
+  });
+  it("rejects unsafe links", () => {
+    expect(safeUrl("javascript:alert(1)")).toBeUndefined();
+    expect(safeUrl("//evil.test")).toBeUndefined();
+    expect(safeUrl("/\\evil.test")).toBeUndefined();
+    expect(safeUrl("https://example.test/project")).toBe(
+      "https://example.test/project",
+    );
+  });
+});
