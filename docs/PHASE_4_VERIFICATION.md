@@ -4,6 +4,12 @@
 **Not completed:** implementation and automated checks pass, but the requested full browser matrix and production-runtime invalidation-failure injection remain unverified. Phase 5/6 have not started. No deployment, push, cloud resources or production migration occurred.
 
 ## B. Real browser verification
+Follow-up after local Git initialization: a focused component regression confirmed that
+an experience start date survives another controlled-field edit and is submitted as
+`2020-01-01`, with unknown end date null and current-position false. The admin UI suite
+passed **13/13**. This narrows the investigation but does not resolve or replace the
+outstanding actual-browser date-input check. No application behavior was changed.
+
 On Docker localhost:3000, anonymous admin access redirected to login; wrong credentials failed generically; the disposable administrator logged in. Dashboard totals matched the DB: 3 projects, 2 published, 1 draft, 28 skills, 3 experiences, 2 messages, 2 unread.
 
 A disposable project completed create-draft, admin-list read, publish, Turkish public detail, edit title/English description/technology tags, English public detail, unpublish, public not-found and confirmed deletion. A disposable skill completed create/edit/confirmed delete. Neither workflow modified existing records.
@@ -64,6 +70,10 @@ Five location.assign calls changed to location.replace across four admin compone
 Complete implementation inventory: PHASE_4_FILES.md. Final-verification files: four admin components (admin-shell, content-manager, inbox, login-form), test-admin-production-cache.mjs, test-admin-outage.mjs, Cleanup-Phase4TestAdministrator.ps1, README, ARCHITECTURE, DATABASE, ROADMAP, TROUBLESHOOTING, AUTHENTICATION, this report and inventory.
 
 ## J–K. Risks/readiness
+Version-control update: the owner subsequently authorized local Git. Baseline commit
+`2e5c0c4` now exists with the approved repository-local noreply identity. Earlier
+statements about absent Git history describe the pre-initialization checkpoint only.
+
 The browser blockers and runtime invalidation-failure case prevent claiming every Phase 4 acceptance criterion. **Not yet ready to approve Phase 5.** Backend tests cover CRUD/security with real PostgreSQL but do not replace missing UI tests. Sixteen moderate development dependency findings remain from the earlier audit; no new dependency upgrade in this pass. Logout during backend outage has the documented absolute-expiry limitation. No Git history exists; local backups were preserved without unauthorized repository initialization.
 
 Permanent privacy: contact form and LinkedIn only for direct public contact; GitHub for technical showcasing. Owner private contact, Identity credentials and private messages never belong in public content.

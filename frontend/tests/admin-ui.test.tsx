@@ -36,6 +36,49 @@ function loginFill() {
     target: { value: "TestPassword!482" },
   });
 }
+it("experience date survives another field edit and reaches the API as an ISO date", async () => {
+  vi.mocked(adminRequest).mockResolvedValue({ saved: true, refreshed: true });
+  render(
+    <ContentManager
+      locale="en"
+      resource="experiences"
+      page={{ items: [], page: 1, pageSize: 25, totalCount: 0 }}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "New record" }));
+  for (const [label, value] of [
+    ["Company", "Disposable company"],
+    ["Position · English", "Test role"],
+    ["Position · Turkish", "Test rolü"],
+    ["Description · English", "Test description"],
+    ["Description · Turkish", "Test açıklaması"],
+    ["Start date", "2020-01-01"],
+  ])
+    fireEvent.change(screen.getByLabelText(new RegExp("^" + label + " ")), {
+      target: { value },
+    });
+  fireEvent.change(screen.getByLabelText(/^Company /), {
+    target: { value: "Updated test company" },
+  });
+  expect(screen.getByLabelText(/^Start date /)).toHaveValue("2020-01-01");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Create" }),
+  );
+  await waitFor(() =>
+    expect(adminRequest).toHaveBeenCalledWith(
+      "experiences",
+      "POST",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          startDate: "2020-01-01",
+          endDate: null,
+          isCurrent: false,
+          company: "Updated test company",
+        }),
+      }),
+    ),
+  );
+});
 const project: Entry = {
   id: "11111111-1111-1111-1111-111111111111",
   label: "Test project",
