@@ -16,10 +16,10 @@
 - **Contact 429:** the direct remote IP has exceeded five attempts per minute, including invalid submissions. Honor Retry-After. Do not add arbitrary forwarded-header trust to bypass the limit.
 - **Contact 413:** the JSON request exceeds the 32 KiB limit. The message field itself is limited to 5,000 characters.
 - **Backend integration tests fail before assertions:** start local PostgreSQL and use `Test-Backend.ps1`. The test role needs CREATE DATABASE permission. Tests refuse non-loopback servers and never use the portfolio database for resets.
-- **Portfolio/diagnostic route:** open `/en` or `/tr` for the portfolio and `/diagnostics` for connection checks. Administration is not implemented until Phase 4 approval.
+- **Portfolio/diagnostic route:** open `/en` or `/tr` for the portfolio and `/diagnostics` for connection checks. Phase 4 administration is at `/en/admin` or `/tr/admin` and requires an explicitly provisioned account.
 - **Native PostgreSQL startup refused after Docker migration:** this is intentional. Docker now owns the current database; the native cluster is a stopped rollback snapshot. See `DATABASE.md` before any deliberate switch. Never delete the volume to resolve this warning.
 - **Docker installed but command unavailable:** this user's installation is under `C:\Users\akden\AppData\Local\Programs\DockerDesktop`; a new shell may be needed for PATH changes. Check the actual Engine with `docker info`, not just the CLI version. Start Docker Desktop, then retry a failed local build after the Engine is healthy.
-- **Contact works in tests but browser reports network failure:** check `NEXT_PUBLIC_API_BASE_URL` and exact CORS origin. Local browser writes are allowed from port 3000. The temporary production verification server on 3001 is read-only. Public environment values require rebuilding production output after changes.
+- **Contact works in tests but browser reports network failure:** check `NEXT_PUBLIC_API_BASE_URL` and exact CORS origin. Direct public contact requests are allowed from port 3000. Production verification on 3001 can perform authenticated BFF writes when its `ADMIN_APP_ORIGIN` is configured, but that does not authorize direct cross-origin contact requests. Public environment values require rebuilding production output after changes.
 - **Content stays visible while API is stopped:** expected successful-cache behavior. New uncached content shows an unavailable state. Updating or recovering content may require the 300-second revalidation interval; reload does not force cache invalidation.
 - **Development dependency audit warnings:** see the dated Phase 3 report. Do not apply npm's incompatible framework-config downgrade blindly.
 
@@ -38,3 +38,15 @@ Inspect Compose logs with `docker compose logs api frontend postgres`. Native Po
   Build first; stop this server before replacing its `.next` output.
 - Logout during API outage clears the browser cookie but cannot guarantee server
   revocation until service recovery or absolute expiry; see AUTHENTICATION.md.
+- Browser automation date input: if `fill()` appears to populate a native date but
+  the value disappears after another field edit, test native keyboard segments and
+  verify save/reload before changing application code. That path passed in Phase 4.
+- Browser viewport overrides must be checked against actual `innerWidth` and a
+  screenshot. A successful tool return alone did not resize the IAB in the 4 November
+  run; mobile/tablet verification remains pending. Stop UI work when browser policy
+  enforcement cannot establish the current URL.
+- Runtime cache-failure check: with a fresh production build and an explicitly
+  provisioned disposable local administrator, run `node scripts/test-admin-cache-failure.mjs`.
+  It uses loopback port 3002, ignored local fixture files and child-process-only
+  instrumentation; it restores the profile and stops the child in `finally`.
+  Never run concurrent profile edits during this test or deploy its local artifacts.

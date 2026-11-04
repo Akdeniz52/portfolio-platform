@@ -24,4 +24,4 @@ The owner's latest six-phase protocol overrides the seven-phase ordering in the 
 
 ## Current scope boundary
 
-Phases 1–3 and the privacy update are implemented. Phase 4 is approved and its authentication, BFF and admin CRUD are implemented; final verification is in progress. See PHASE_4_VERIFICATION.md for executed evidence and remaining browser checks. Phase 5 and Phase 6 require separate approval. No cloud resources or deployment are authorized.
+Phases 1–3 and the privacy update are implemented. Phase 4 authentication, BFF and admin CRUD are implemented. Essential browser CRUD and production runtime cache-failure recovery were verified on 3–4 November; the actual mobile/tablet admin matrix remains blocked by browser tooling, so final acceptance is pending. See PHASE_4_VERIFICATION.md for evidence and limitations. Phase 5 and Phase 6 require separate approval. No cloud resources or deployment are authorized.
