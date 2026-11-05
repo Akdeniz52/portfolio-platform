@@ -1,6 +1,6 @@
-# Phase 3 frontend architecture
+# Frontend architecture
 
-The existing Next.js 16.4 / React 19.3 application serves the public portfolio. Authentication, administration and hosting remain separate, unapproved phases. The subsequent targeted privacy update removes the owner email from the public profile DTO and limits public social channels; see `PRIVACY_UPDATE.md`.
+The existing Next.js 16.4 / React 19.3 application serves the public portfolio and authenticated admin workspace. Hosting remains deferred. The targeted privacy update removes the owner email from the public profile DTO and limits public social channels; see `PRIVACY_UPDATE.md`. Admin routes and contracts are described in `AUTHENTICATION.md` and `ADMIN_DASHBOARD.md`.
 
 ## Routes and rendering
 
@@ -19,7 +19,7 @@ The initial fetch-only approach failed an actual test after the 300-second TTL: 
 
 No Redis, artificial keep-alive or scheduled polling exists. A first visit after cache eviction can show an outage message. An initially unavailable ISR page may remain in the route cache for up to 300 seconds before regeneration; a reload is not a force-invalidation endpoint. Cache retention is subject to platform eviction/deployment behavior.
 
-Tags are `portfolio`, `portfolio:{lang}`, and `portfolio:{resource}:{lang}`. Phase 4 should invalidate affected tags/paths only after authenticated, authorized writes commit. Revalidation must remain server-side and protected against arbitrary public invalidations; no such endpoint or admin UI is implemented yet. Publishing changes can currently take up to the TTL to appear, and an outage may extend staleness.
+Tags are `portfolio`, `portfolio:{lang}`, and `portfolio:{resource}:{lang}`. After an authorized content write commits, the BFF immediately expires the fixed `portfolio` tag and both localized layout paths. Failed refresh is reported separately from successful persistence, with a protected retry. Private message operations do not invalidate public content. Direct API maintenance writes bypass this BFF invalidation and need a subsequent authenticated refresh.
 
 The privacy update uses the new `public-content-v2-private-contact-removed` cache namespace. Old local `.next` output was removed and Docker containers rebuilt so stale rendered HTML/RSC and old public chunks are not served. The version bump alone does not purge an already rendered route or a browser's existing copy; privacy-sensitive changes require replacing generated output as well.
 

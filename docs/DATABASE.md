@@ -1,6 +1,6 @@
-# Database workflow — Phase 2
+# Database workflow
 
-EF Core 10.0.12 and Npgsql EF provider 10.0.3 target PostgreSQL 17 locally. The committed migration is `20261013162248_InitialPortfolio`. It creates twelve application tables plus EF's migration history. No Identity tables exist yet.
+EF Core 10.0.12 and Npgsql EF provider 10.0.3 target PostgreSQL 17 locally. `20261013162248_InitialPortfolio` creates twelve application tables plus EF's migration history. `20261101183223_AddAdministratorIdentity` adds Identity and session tables. Both migrations were confirmed applied in the active Docker database during Phase 5A; no schema change was made.
 
 ## Local initialization
 

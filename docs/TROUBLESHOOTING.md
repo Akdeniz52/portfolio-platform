@@ -41,12 +41,26 @@ Inspect Compose logs with `docker compose logs api frontend postgres`. Native Po
 - Browser automation date input: if `fill()` appears to populate a native date but
   the value disappears after another field edit, test native keyboard segments and
   verify save/reload before changing application code. That path passed in Phase 4.
-- Browser viewport overrides must be checked against actual `innerWidth` and a
-  screenshot. A successful tool return alone did not resize the IAB in the 4 November
-  run; mobile/tablet verification remains pending. Stop UI work when browser policy
-  enforcement cannot establish the current URL.
+- Browser viewport overrides must be checked against actual document dimensions
+  and a screenshot. A successful tool return alone did not resize the IAB on 4 November;
+  actual six-width checks worked on 5 November. Coverage is in PHASE_5_VERIFICATION.md.
+  Stop UI work when browser policy enforcement cannot establish the current URL.
 - Runtime cache-failure check: with a fresh production build and an explicitly
   provisioned disposable local administrator, run `node scripts/test-admin-cache-failure.mjs`.
   It uses loopback port 3002, ignored local fixture files and child-process-only
   instrumentation; it restores the profile and stops the child in `finally`.
   Never run concurrent profile edits during this test or deploy its local artifacts.
+
+## Intermittent development reload
+
+On 5 November the dev server emitted Turbopack `restart` updates for an entry chunk
+list, followed by repeated document requests. Restart counters were zero and the
+frontend had no source bind mount. Do not assume a redirect loop or OneDrive watcher
+problem without evidence. Restarting cleared the observed state, but a cache-off/on
+experiment did not establish a permanent remedy; the original settings were restored.
+See PHASE_5_VERIFICATION.md for evidence and the unresolved trigger.
+
+If it recurs, preserve Console and Network logs before restarting. Distinguish
+Document requests/HMR reconnects from component updates. Collect bounded frontend
+logs and container restart/mount information without printing configuration secrets.
+Never delete PostgreSQL volumes or reset data to resolve frontend development state.

@@ -24,4 +24,6 @@ The owner's latest six-phase protocol overrides the seven-phase ordering in the 
 
 ## Current scope boundary
 
-Phases 1–3 and the privacy update are implemented. Phase 4 authentication, BFF and admin CRUD are implemented. Essential browser CRUD and production runtime cache-failure recovery were verified on 3–4 November; the actual mobile/tablet admin matrix remains blocked by browser tooling, so final acceptance is pending. See PHASE_4_VERIFICATION.md for evidence and limitations. Phase 5 and Phase 6 require separate approval. No cloud resources or deployment are authorized.
+Phases 1–4 and the privacy update are implemented. On 5 November the owner explicitly authorized Phase 5A while carrying forward the Phase 4 responsive verification gap. Actual viewport control now works: public pages, admin overview/forms, login and confirmation dialog were checked at 320/375/390/768/1024/1440px, and a mobile navigation defect was fixed. See PHASE_5_VERIFICATION.md for the exact coverage and the unresolved intermittent development reload issue. Historical Phase 4 evidence remains in PHASE_4_VERIFICATION.md.
+
+Phase 5A is the current checkpoint. Phase 5B (security/privacy), 5C (SEO/accessibility/browser compatibility), 5D (performance) and 5E (dependency/final review) each require explicit approval. No later subphase, Phase 6, cloud resource, push or deployment has started.

@@ -1,6 +1,6 @@
 # Architecture
 
-## Current implementation (Phases 1–3)
+## Current implementation (Phases 1–4)
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
   I -->|SELECT 1 readiness| P
 ```
 
-Next.js is the public frontend and eventual admin BFF. Only its server reads `API_INTERNAL_BASE_URL`; database credentials never enter frontend configuration. The browser receives only the non-secret `NEXT_PUBLIC_API_BASE_URL` for contact submissions. `/en` and `/tr` use on-demand ISR; project list queries use cached GETs, and details use ISR. `/api/connectivity` still makes bounded uncached requests only on user action from `/diagnostics`. No background polling runs. See [FRONTEND.md](FRONTEND.md) for route caching, timeout, localization and interaction decisions.
+Next.js is the public frontend and authenticated admin BFF. Only its server reads `API_INTERNAL_BASE_URL`; database credentials never enter frontend configuration. The browser receives only the non-secret `NEXT_PUBLIC_API_BASE_URL` for contact submissions. `/en` and `/tr` use on-demand ISR; project list queries use cached GETs, and details use ISR. `/api/connectivity` still makes bounded uncached requests only on user action from `/diagnostics`. No application background polling runs. See [FRONTEND.md](FRONTEND.md) for route caching, timeout, localization and interaction decisions.
 
 The API composition root references Application and Infrastructure. Infrastructure references Application, which references Domain. Domain has no external dependencies. Application defines public DTOs, query/persistence contracts and contact validation. Infrastructure implements SQL-backed queries and persistence; no generic repository layer is added.
 
@@ -40,7 +40,7 @@ Compose uses PostgreSQL 17 with a named volume. Phase 3 safely transferred this 
 
 ## Future decisions, not implemented
 
-Identity with API-enforced authorization and a server-side BFF session lifecycle; authenticated cache revalidation; Vercel → Render → Neon hosting. Session storage, CSRF details and Identity schema must be designed and verified in their approved phases. Public localization, locally bundled font assets and ISR are now implemented.
+Vercel → Render → Neon hosting remains planned. Identity, PostgreSQL-backed sessions, CSRF protection and authenticated cache revalidation are already implemented; see the Phase 4 additions below. Phase 5A inspects this architecture without replacing it.
 
 Production hardening and multi-stage images are Phase 6. Current Dockerfiles intentionally use development SDK/tooling images. Do not deploy these images as production artifacts.
 
