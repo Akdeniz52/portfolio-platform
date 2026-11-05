@@ -64,6 +64,9 @@ export function AdminShell({
         key={key}
         href={href}
         aria-current={pathname === href ? "page" : undefined}
+        onClick={(event) =>
+          event.currentTarget.closest("details")?.removeAttribute("open")
+        }
       >
         <Icon size={18} />
         {key === ""

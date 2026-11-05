@@ -36,6 +36,21 @@ function loginFill() {
     target: { value: "TestPassword!482" },
   });
 }
+it("closes the mobile navigation after selecting a destination", async () => {
+  const { container } = render(
+    <AdminShell locale="en">
+      <button>New record</button>
+    </AdminShell>,
+  );
+  const menu = container.querySelector("details")!;
+  await userEvent.click(within(menu).getByText("Admin navigation"));
+  expect(menu).toHaveAttribute("open");
+  await userEvent.click(
+    within(menu).getByRole("link", { name: "Projects" }),
+  );
+  expect(menu).not.toHaveAttribute("open");
+  expect(screen.getByRole("button", { name: "New record" })).toBeVisible();
+});
 it("experience date survives another field edit and reaches the API as an ISO date", async () => {
   vi.mocked(adminRequest).mockResolvedValue({ saved: true, refreshed: true });
   render(
