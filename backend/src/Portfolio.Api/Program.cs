@@ -108,6 +108,12 @@ app.UseStatusCodePages();
 app.UseRouting();
 app.Use(async (context, next) =>
 {
+    // Exception handling clears response headers; apply this at send time as well.
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return Task.CompletedTask;
+    });
     if (context.Request.Path.StartsWithSegments("/api/admin"))
     {
         context.Response.Headers.CacheControl = "private, no-store";

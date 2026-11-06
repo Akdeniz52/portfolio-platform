@@ -97,6 +97,65 @@ public sealed class AdminTests(DatabaseFixture database) : IClassFixture<Databas
     {
         var token=await Authorize();await using var restarted=new PortfolioFactory(database.ConnectionString);using var other=restarted.CreateClient();other.DefaultRequestHeaders.Authorization=new("Bearer",token);Assert.Equal(HttpStatusCode.OK,(await other.GetAsync("/api/admin/dashboard")).StatusCode);
     }
+    [Theory]
+    [InlineData("anonymous")][InlineData("non-admin")][InlineData("expired")][InlineData("revoked")]
+    public async Task EveryAdminOperationRejectsUnauthorizedSessions(string state)
+    {
+        if (state != "anonymous") await Authorize();
+        if (state == "non-admin")
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            Assert.True((await users.RemoveFromRoleAsync((await users.FindByEmailAsync(Email))!, AdminSessionService.Role)).Succeeded);
+        }
+        if (state == "expired")
+        {
+            await using var db = database.CreateContext();
+            await db.AdminSessions.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        }
+        if (state == "revoked") Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/admin/session")).StatusCode);
+        var id = "00000000-0000-0000-0000-000000000001";
+        var routes = new List<(string Method, string Path)>();
+        foreach (var resource in new[] { "projects", "project-categories", "experiences", "education", "skills", "skill-categories", "social-links" })
+            routes.AddRange([("GET", resource), ("GET", $"{resource}/{id}"), ("POST", resource), ("PUT", $"{resource}/{id}"), ("DELETE", $"{resource}/{id}")]);
+        routes.AddRange([("GET", "dashboard"), ("GET", "profile"), ("PUT", "profile"), ("GET", "settings"), ("PUT", "settings"),
+            ("GET", "contact-messages"), ("GET", $"contact-messages/{id}"), ("PATCH", $"contact-messages/{id}"), ("DELETE", $"contact-messages/{id}"),
+            ("GET", "session"), ("DELETE", "session")]);
+        Assert.Equal(46, routes.Count);
+        foreach (var (method, path) in routes)
+        {
+            using var request = new HttpRequestMessage(new(method), "/api/admin/" + path);
+            if (method != "GET") request.Content = JsonContent.Create(new { });
+            using var response = await client.SendAsync(request);
+            Assert.True(response.StatusCode == (state == "non-admin" ? HttpStatusCode.Forbidden : HttpStatusCode.Unauthorized), $"{state}: {method} {path}: {(int)response.StatusCode}");
+            Assert.Contains("no-store", response.Headers.CacheControl!.ToString());
+            Assert.DoesNotContain(Email, await response.Content.ReadAsStringAsync());
+        }
+    }
+    [Fact] public async Task LogoutRevokesOnlyTheIntendedIndependentSession()
+    {
+        var first = await Authorize();
+        client.DefaultRequestHeaders.Authorization = null;
+        var second = await Authorize();
+        Assert.NotEqual(first, second);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/admin/session")).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", first);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/session")).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", second);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/session")).StatusCode);
+    }
+    [Fact] public async Task HostileContactTextRemainsPrivateDataAndDoesNotExecuteSql()
+    {
+        const string payload = "<img src=x onerror=alert(1)> ' OR 1=1; --";
+        var receipt = await client.PostAsJsonAsync("/api/contact", new ContactRequest("Security fixture", "fixture@example.invalid", "Injection regression", payload));
+        Assert.Equal(HttpStatusCode.Created, receipt.StatusCode);
+        Assert.DoesNotContain("fixture@example.invalid", await receipt.Content.ReadAsStringAsync());
+        await using var db = database.CreateContext();
+        Assert.Equal(payload, (await db.ContactMessages.SingleAsync()).Message);
+        Assert.Equal(3, await db.Projects.CountAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/contact-messages")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/projects?category=" + Uri.EscapeDataString("' OR 1=1 --"))).StatusCode);
+    }
     [Fact] public async Task ProjectLifecyclePersistsAndEnforcesPublicationIncludingChildren()
     {
         await Authorize();var entry=await Create("projects",await Project());var id=Guid.Parse(entry["id"]!.GetValue<string>());

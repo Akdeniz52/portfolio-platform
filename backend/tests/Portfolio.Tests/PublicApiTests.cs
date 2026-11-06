@@ -215,6 +215,8 @@ public sealed class PublicApiTests(DatabaseFixture database) : IClassFixture<Dat
         foreach (var response in new[] { await offlineClient.GetAsync("/api/projects"), await offlineClient.PostAsJsonAsync("/api/contact", Valid) })
         {
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.True(response.Headers.TryGetValues("X-Content-Type-Options", out var mimeHeaders));
+            Assert.Equal("nosniff", Assert.Single(mimeHeaders));
             var body = await response.Content.ReadAsStringAsync();
             Assert.DoesNotContain(settings.Password!, body);
             Assert.DoesNotContain("Npgsql", body);

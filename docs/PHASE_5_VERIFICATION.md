@@ -99,3 +99,11 @@ The reserved-domain fixture account and its sessions were removed after tests; r
 Changed files: `frontend/src/components/admin/admin-shell.tsx`, `frontend/tests/admin-ui.test.tsx`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/FRONTEND.md`, `docs/ROADMAP.md`, `docs/TROUBLESHOOTING.md`, this report. No backend/schema/dependency changes. Staged files undergo diff and known-secret/path checks before each local commit. The existing local noreply identity, history and remotes are preserved; no push or deployment occurs.
 
 Phase 5B requires explicit owner approval. The responsive tooling gap is substantially reduced, but remaining manual combinations and the unresolved development reload trigger must remain visible in subsequent acceptance decisions.
+
+## Phase 5B — approved local security review, 5 November 2026
+
+The owner subsequently authorized Phase 5B only. Its findings, endpoint inventory, measured results and residual risks are recorded in [SECURITY_REVIEW.md](SECURITY_REVIEW.md). Authenticated same-site framing was reproduced and blocked with admin frame headers; MIME sniffing protection now also survives API error responses. No schema/dependency/UI redesign was introduced.
+
+Final checks: backend 122/122; frontend 100/100; real security HTTP 246/246 in each Next runtime; existing auth HTTP 14/14; HTTPS cookie configuration 8/8 (local HTTP transport, not TLS E2E); real lockout/enumeration/rate-limit scenarios 3/3; production public/privacy 13/13; Docker connectivity/privacy 10/10; TypeScript, lint and both builds passed. One concurrent-build test attempt timed out during temporary database creation; the sequential final run passed without weakening tests. Three services are healthy; the disposable administrator was removed and all database fingerprints match the pre-test baseline.
+
+Real browser auth/framing checks completed. Development and production retained the unsent public form during the final 126-second stability probe, with no error logs. The known intermittent Turbopack trigger remains open; this phase does not claim a permanent reload fix. Phase 5B local acceptance criteria are met with documented limitations. Phase 5C has not started and requires explicit approval; no push or deployment occurred.

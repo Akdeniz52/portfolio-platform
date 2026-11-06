@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { POST, GET, DELETE } from "@/app/api/admin/[...path]/route";
+import { POST, GET, PUT, PATCH, DELETE } from "@/app/api/admin/[...path]/route";
 import { adminFetch, sessionToken } from "@/lib/admin-server";
 import { refreshPublicContent } from "@/lib/admin-revalidation";
 const { setCookie } = vi.hoisted(() => ({ setCookie: vi.fn() }));
@@ -42,6 +42,89 @@ function request(
 const context = (path: string) => ({
   params: Promise.resolve({ path: path.split("/") }),
 });
+const handlers = { GET, POST, PUT, PATCH, DELETE };
+const fixtureId = "00000000-0000-0000-0000-000000000001";
+const protectedRoutes: [keyof typeof handlers, string][] = [
+  ["GET", "dashboard"],
+  ["GET", "profile"],
+  ["PUT", "profile"],
+  ["GET", "settings"],
+  ["PUT", "settings"],
+  ["GET", "contact-messages"],
+  ["GET", `contact-messages/${fixtureId}`],
+  ["PATCH", `contact-messages/${fixtureId}`],
+  ["DELETE", `contact-messages/${fixtureId}`],
+  ["GET", "session"],
+  ["POST", "refresh"],
+];
+for (const resource of [
+  "projects",
+  "project-categories",
+  "experiences",
+  "education",
+  "skills",
+  "skill-categories",
+  "social-links",
+])
+  protectedRoutes.push(
+    ["GET", resource],
+    ["GET", `${resource}/${fixtureId}`],
+    ["POST", resource],
+    ["PUT", `${resource}/${fixtureId}`],
+    ["DELETE", `${resource}/${fixtureId}`],
+  );
+
+it.each(["anonymous", "expired", "non-admin"] as const)(
+  "protects every BFF operation for %s requests",
+  async (state) => {
+    vi.mocked(sessionToken).mockResolvedValue(
+      state === "anonymous" ? undefined : "invalid-session",
+    );
+    vi.mocked(adminFetch).mockImplementation(
+      async () =>
+        new Response(null, { status: state === "non-admin" ? 403 : 401 }),
+    );
+    expect(protectedRoutes).toHaveLength(46);
+    for (const [method, path] of protectedRoutes) {
+      const response = await handlers[method](
+        request(path, method),
+        context(path),
+      );
+      expect(response.status, `${method} ${path}`).toBe(
+        state === "non-admin" ? 403 : 401,
+      );
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    }
+    expect(refreshPublicContent).not.toHaveBeenCalled();
+    if (state === "anonymous") expect(adminFetch).not.toHaveBeenCalled();
+    else
+      expect(
+        vi.mocked(adminFetch).mock.calls.every(([path]) => path === "session"),
+      ).toBe(true);
+  },
+);
+
+it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+  "rejects invalid CSRF headers for %s before any backend call",
+  async (method) => {
+    for (const [header, value] of [
+      ["Origin", null],
+      ["Origin", "null"],
+      ["Origin", "http://localhost:3000.evil.invalid"],
+      ["X-Admin-Request", null],
+      ["Content-Type", "text/plain"],
+      ["Sec-Fetch-Site", "cross-site"],
+    ]) {
+      const req = request("projects", method);
+      if (value === null) req.headers.delete(header!);
+      else req.headers.set(header!, value!);
+      expect((await handlers[method](req, context("projects"))).status).toBe(
+        403,
+      );
+    }
+    expect(adminFetch).not.toHaveBeenCalled();
+  },
+);
 it("blocks cross-origin login and mutations before accessing backend", async () => {
   const response = await POST(
     request("session", "POST", {}, "https://evil.invalid"),
