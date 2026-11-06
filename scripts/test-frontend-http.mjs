@@ -29,7 +29,7 @@ for (const locale of ['en', 'tr']) {
   });
   test(`${locale}: category filter and project details use real API content`, async () => {
     const { document } = await page(`/${locale}/projects?category=recommendation`);
-    assert.deepEqual([...document.querySelectorAll('.project-info h3')].map(element => element.textContent), ['RecoMind']);
+    assert.deepEqual([...document.querySelectorAll('.project-info h2')].map(element => element.textContent), ['RecoMind']);
     const detail = await page(`/${locale}/projects/recomind`);
     const data = await (await fetch(`${api}/api/projects/recomind?lang=${locale}`)).json();
     assert.equal(detail.document.querySelector('.detail-copy p').textContent, data.description);

@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
-import { isLocale } from "@/lib/i18n";
+import { isLocale, dictionaries } from "@/lib/i18n";
+import { publicMetadata, personSchema } from "@/lib/seo";
+import { StructuredData } from "@/components/structured-data";
+import { getPublicSettings } from "@/lib/api";
 import {
   getProfile,
   getSocials,
@@ -19,6 +22,26 @@ import {
   ContactSection,
 } from "@/components/home-sections";
 export const revalidate = 300;
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ lang: string }>;
+}) {
+  const { lang } = await params;
+  if (!isLocale(lang)) return {};
+  const settings = await optional(getPublicSettings(lang));
+  const title =
+    (lang === "en" ? settings?.siteTitleEn : settings?.siteTitleTr) ||
+    "Abdullah Akdeniz — Portfolio";
+  const description =
+    (lang === "en"
+      ? settings?.siteDescriptionEn
+      : settings?.siteDescriptionTr) || dictionaries[lang].hero;
+  return {
+    ...publicMetadata(lang, "", title, description),
+    title: { absolute: title },
+  };
+}
 // Generate on first visit; builds never require the API or database to be awake.
 export function generateStaticParams() {
   return [];
@@ -41,6 +64,11 @@ export default async function Home({
     ]);
   return (
     <main id="main-content">
+      {profile && (
+        <StructuredData
+          data={personSchema(profile.fullName, profile.title, lang)}
+        />
+      )}
       <Hero locale={lang} profile={profile} socials={socials ?? []} />
       <About locale={lang} profile={profile} />
       <Skills locale={lang} categories={skills} />

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -13,14 +14,19 @@ type Props = {
   params: Promise<{ lang: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+  searchParams,
+}: Props): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang)
-    ? {
-        title: dictionaries[lang].nav.projects,
-        description: dictionaries[lang].projectsIntro,
-      }
-    : {};
+  if (!isLocale(lang)) return {};
+  const { page, category } = projectQuery(await searchParams);
+  const suffix = projectsHref(lang, page, category).slice(3);
+  const title =
+    dictionaries[lang].nav.projects +
+    (page > 1 ? ` — ${page}` : "") +
+    (category ? ` — ${category}` : "");
+  return publicMetadata(lang, suffix, title, dictionaries[lang].projectsIntro);
 }
 export default async function ProjectsPage({ params, searchParams }: Props) {
   const { lang } = await params;
@@ -78,6 +84,7 @@ export default async function ProjectsPage({ params, searchParams }: Props) {
         <div className="projects-grid">
           {result.items.map((project, index) => (
             <ProjectCard
+              headingLevel={2}
               key={project.id}
               project={project}
               locale={lang}

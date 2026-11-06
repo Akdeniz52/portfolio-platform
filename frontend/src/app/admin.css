@@ -253,7 +253,7 @@
 .admin-field select,
 .admin-login-form input {
   background: var(--soft);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   border-radius: 7px;
   color: var(--foreground);
   padding: 12px 13px;

@@ -23,6 +23,14 @@ const project: Project = {
   technologies: ["C#"],
 };
 describe("localized content", () => {
+  it("uses level two headings under the project listing title", () => {
+    render(
+      <ProjectCard locale="en" project={project} index={0} headingLevel={2} />,
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: project.title }),
+    ).toBeInTheDocument();
+  });
   it.each(["en", "tr"] as const)(
     "renders project links and optional assets truthfully in %s",
     (locale) => {

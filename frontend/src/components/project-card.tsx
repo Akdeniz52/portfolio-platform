@@ -103,11 +103,14 @@ export function ProjectCard({
   project,
   locale,
   index,
+  headingLevel = 3,
 }: {
   project: Project;
   locale: Locale;
   index: number;
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <article className="project-card">
       <Link className="cover-link" href={`/${locale}/projects/${project.slug}`}>
@@ -118,12 +121,12 @@ export function ProjectCard({
           <span>{String(index + 1).padStart(2, "0")}</span>
           {project.category.name}
         </p>
-        <h3>
+        <Heading>
           <Link href={`/${locale}/projects/${project.slug}`}>
             {project.title}
             <ArrowUpRight size={23} />
           </Link>
-        </h3>
+        </Heading>
         <p>{project.summary}</p>
         <ul className="tags">
           {project.technologies.map((tech) => (

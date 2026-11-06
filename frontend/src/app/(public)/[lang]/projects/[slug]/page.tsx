@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { publicMetadata, projectSchema } from "@/lib/seo";
+import { StructuredData } from "@/components/structured-data";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -30,17 +32,20 @@ async function load(params: Props["params"]) {
 }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, project } = await load(params);
+  const other = project
+    ? await getProject(
+        lang === "en" ? "tr" : "en",
+        project.overview.slug,
+      ).catch(() => null)
+    : null;
   return project
-    ? {
-        title: project.overview.title,
-        description: project.overview.summary,
-        openGraph: {
-          title: project.overview.title,
-          description: project.overview.summary,
-          locale: lang === "en" ? "en_GB" : "tr_TR",
-          type: "article",
-        },
-      }
+    ? publicMetadata(
+        lang,
+        `/projects/${project.overview.slug}`,
+        project.overview.title,
+        project.overview.summary,
+        !!other,
+      )
     : { title: dictionaries[lang].unavailableTitle, robots: { index: false } };
 }
 export default async function ProjectPage({ params }: Props) {
@@ -56,6 +61,14 @@ export default async function ProjectPage({ params }: Props) {
   const overview = project.overview;
   return (
     <main id="main-content" className="container">
+      <StructuredData
+        data={projectSchema(
+          overview.title,
+          overview.summary,
+          overview.slug,
+          lang,
+        )}
+      />
       <header className="page-intro detail-intro">
         <Link className="text-link" href={`/${lang}/projects`}>
           <ArrowLeft size={16} />

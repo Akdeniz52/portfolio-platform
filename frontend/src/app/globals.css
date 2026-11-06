@@ -11,6 +11,7 @@
   --accent: #85aefc;
   --cyan: #67e8f9;
   --line: #283144;
+  --control-border: #7b8ca8;
   --soft: #0e1420;
   --blue: #326ce0;
   --glow: rgba(59, 130, 246, 0.11);
@@ -26,6 +27,7 @@
   --accent: #245bc4;
   --cyan: #086b83;
   --line: #ced8e6;
+  --control-border: #718198;
   --soft: #f0f4fa;
   --blue: #275fcf;
   --glow: rgba(59, 130, 246, 0.08);
@@ -966,19 +968,19 @@ svg {
   font-size: 9px;
   gap: 10px;
 }
-.project-info h3 {
+.project-info :is(h2, h3) {
   font-size: 24px;
   letter-spacing: -0.035em;
   font-weight: 550;
   margin-top: 12px;
 }
-.project-info h3 a {
+.project-info :is(h2, h3) a {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.project-info h3 svg {
+.project-info :is(h2, h3) svg {
   color: var(--muted);
 }
 .project-info > p:not(.eyebrow) {
@@ -1099,7 +1101,7 @@ svg {
   scroll-margin-top: 120px;
   display: block;
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border);
   background: var(--background);
   color: var(--foreground);
   border-radius: 5px;
