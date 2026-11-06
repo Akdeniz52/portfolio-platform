@@ -148,3 +148,35 @@ Local implementation commit: `76a0d32` (`feat(seo): add localized metadata and a
 Files created: `frontend/src/lib/seo.ts`, `frontend/src/components/structured-data.tsx`, `frontend/tests/metadata.test.tsx`, `frontend/tests/accessibility.test.tsx`, `frontend/tests/contrast.test.ts`, `scripts/test-seo-http.mjs`, `scripts/test-seo-publication.mjs`, `docs/ACCESSIBILITY.md`.
 
 Files modified: `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/app/(public)/[lang]/page.tsx`, `frontend/src/app/(public)/[lang]/projects/page.tsx`, `frontend/src/app/(public)/[lang]/projects/[slug]/page.tsx`, `frontend/src/app/globals.css`, `frontend/src/app/admin.css`, `frontend/src/components/project-card.tsx`, `frontend/tests/content.test.tsx`, `scripts/test-frontend-http.mjs`, `docs/SEO.md`, `docs/PHASE_5_VERIFICATION.md`.
+
+## Phase 5D — approved local performance review, 6 November 2026
+
+See [PERFORMANCE.md](PERFORMANCE.md) for baseline/repeat tables, environment, cold/warm distinctions, JavaScript payloads, query plans and limitations. The only application change is two lazy compiled detail DTO mappers in `PortfolioReader.cs`; frontend, database schema, auth and cache architecture remain unchanged. Repeated expression compilation measured 208–257ms/~3.95MB per 200 iterations; warm reuse measured about 0.002ms/40 bytes. Detail API warm median moved 8.53→5.23ms, but local noise prevents attributing the entire HTTP difference to this change.
+
+Newly executed in Phase 5D (not inherited 5C results):
+
+| Check | Result |
+| --- | --- |
+| Frontend suite | 119/119 |
+| Backend suite | 122/122 before and 122/122 after the mapper change |
+| TypeScript / ESLint / Next production build | Passed |
+| Backend Release build | Passed; zero warnings/errors |
+| Public / SEO / privacy HTTP | 24/24 |
+| Publication / sitemap | 18/18 |
+| Profile / project production cache | 46/46; original profile content restored |
+| Disposable experience / skill EN/TR cache | 16/16 |
+| Runtime cache invalidation failure | 11/11 after explicit initial refresh in an isolated native production process |
+| Security / auth HTTP | 246/246 and 14/14 |
+| Real API outage | Passed cached/uncached cases, three reads beyond 300s TTL and API recovery |
+| Docker connectivity / privacy | 6/6 plus 4/4; all three services healthy |
+| Final measurement helper | Passed repeated reads, private no-store assertions and logout |
+
+The runtime failure test first failed its warm-baseline assertion after another process had exercised the same `.next` cache. Its setup now explicitly refreshes before arming the fault; original saved/refreshed, 503 retry, anonymous rejection and successful recovery assertions remain unchanged. This is test isolation, not a claim of multi-instance filesystem-cache coherence. The measurement helper's initial logout request also needed the existing JSON headers/body contract; final measurements must exit successfully.
+
+The standard API Docker build stalled downloading a base image; it was cancelled. The same existing local development image/packages were reused through an ignored temporary Dockerfile to compile only the changed source. Persistent Docker configuration was not changed. Automatic approval review also temporarily failed due to the account usage limit; work resumed after the owner's continuation request, without bypassing review.
+
+Remaining limitations: browser Performance API was unavailable in the supported read-only scope, so no Lighthouse/LCP/CLS/TBT/INP or real-user metrics were fabricated. Three-project query plans cannot justify new indexes or establish scale behavior. Intermittent development HMR, Firefox/WebKit/manual accessibility gaps and the eight moderate development dependency findings remain open. Phase 5E/6, push, remote changes and deployment were not started.
+
+Preservation: fresh ignored dump/catalog verified before content mutation tests. Temporary projects, experience, skill, administrator and sessions were removed; deleted credentials return 401. Profile input fields exactly match their pre-mutation snapshot. Profile UpdatedAt legitimately advanced through update/restore; the Profiles table fingerprint therefore differs, while every other table fingerprint matches the pre-provisioning baseline. No history/audit timestamp was rewritten to hide this difference. Secrets, session data, raw logs and backups remain ignored.
+
+Completion: local Phase 5D review and the focused measured optimization are complete, with the explicit measurement limitations above. Phase 5E is ready for owner consideration, not automatically approved. Modified/created files: `backend/src/Portfolio.Infrastructure/PortfolioReader.cs`, `scripts/measure-performance.mjs`, `scripts/test-content-cache.mjs`, `scripts/test-admin-cache-failure.mjs`, `docs/PERFORMANCE.md`, `docs/PHASE_5_VERIFICATION.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`.

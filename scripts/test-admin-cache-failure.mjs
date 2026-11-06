@@ -45,6 +45,9 @@ try{
  const login=await request('session','POST',fixture);assert.equal(login.response.status,200);cookie=login.response.headers.get('set-cookie').split(';')[0];
  const profile=await admin('profile');original=profile.data;version=profile.updatedAt;
  await writeFile(path.join(local,'profile-restore.json'),JSON.stringify(profile));
+ // Establish this process's baseline after earlier tests may have changed the shared build cache.
+ // The injected fault is not armed yet; the failing-invalidation assertions below remain unchanged.
+ assert.equal((await admin('refresh','POST')).refreshed,true);
  for(const lang of ['en','tr'])assert.ok((await publicText(lang)).includes(original[lang==='en'?'titleEn':'titleTr']),'Warm profile '+lang);
  await writeFile(flag,'armed');
  const changed={...original,titleEn:'Phase Four runtime failure EN',titleTr:'Phase Four çalışma zamanı TR'};

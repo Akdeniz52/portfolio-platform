@@ -8,6 +8,9 @@ namespace Portfolio.Infrastructure;
 
 public sealed class PortfolioReader(PortfolioDbContext db) : IPortfolioReader
 {
+    // Reuse immutable mappers only; never cache entities or request-scoped DbContexts.
+    private static readonly Lazy<Func<Project, ProjectSummaryDto>> EnglishSummary = new(() => Summary(ContentLanguage.En).Compile());
+    private static readonly Lazy<Func<Project, ProjectSummaryDto>> TurkishSummary = new(() => Summary(ContentLanguage.Tr).Compile());
     public Task<ProfileDto?> GetProfileAsync(ContentLanguage language, CancellationToken ct) =>
         db.Profiles.AsNoTracking().Where(x => x.IsPublished).Select(x => new ProfileDto(x.Id, x.FullName,
             language == ContentLanguage.Tr ? x.TitleTr : x.TitleEn, language == ContentLanguage.Tr ? x.BioTr : x.BioEn,
@@ -49,7 +52,7 @@ public sealed class PortfolioReader(PortfolioDbContext db) : IPortfolioReader
             .AsSplitQuery().SingleOrDefaultAsync(x => x.Slug == slug, ct);
         if (project is null) return null;
         var tr = language == ContentLanguage.Tr;
-        return new(Summary(language).Compile()(project), tr ? project.DescriptionTr : project.DescriptionEn,
+        return new((tr ? TurkishSummary : EnglishSummary).Value(project), tr ? project.DescriptionTr : project.DescriptionEn,
             tr ? project.GoalTr : project.GoalEn, tr ? project.ArchitectureTr : project.ArchitectureEn,
             tr ? project.ChallengesTr : project.ChallengesEn, tr ? project.SolutionsTr : project.SolutionsEn,
             project.Images.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new ProjectImageDto(x.Url, tr ? x.AltTr : x.AltEn)).ToList());
