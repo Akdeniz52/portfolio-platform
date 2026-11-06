@@ -107,3 +107,44 @@ The owner subsequently authorized Phase 5B only. Its findings, endpoint inventor
 Final checks: backend 122/122; frontend 100/100; real security HTTP 246/246 in each Next runtime; existing auth HTTP 14/14; HTTPS cookie configuration 8/8 (local HTTP transport, not TLS E2E); real lockout/enumeration/rate-limit scenarios 3/3; production public/privacy 13/13; Docker connectivity/privacy 10/10; TypeScript, lint and both builds passed. One concurrent-build test attempt timed out during temporary database creation; the sequential final run passed without weakening tests. Three services are healthy; the disposable administrator was removed and all database fingerprints match the pre-test baseline.
 
 Real browser auth/framing checks completed. Development and production retained the unsent public form during the final 126-second stability probe, with no error logs. The known intermittent Turbopack trigger remains open; this phase does not claim a permanent reload fix. Phase 5B local acceptance criteria are met with documented limitations. Phase 5C has not started and requires explicit approval; no push or deployment occurred.
+
+## Phase 5C — approved SEO/accessibility work, 6 November 2026
+
+The owner subsequently approved Phase 5C only. Initial sitemap/robots milestone: `8e9bac8`. See [SEO.md](SEO.md) for canonical/hreflang, query handling, public project sitemap, escaped JSON-LD and HTTP commands; [ACCESSIBILITY.md](ACCESSIBILITY.md) for findings, fixes and the exact manual/browser limitations.
+
+Implemented: per-page EN/TR canonical and alternatives; verified detail counterparts; localized sharing metadata; explicit privacy-safe Person/CreativeWork schemas; stronger input boundary contrast without changing decorative borders; proper listing h2 card headings while homepage cards retain h3. No backend contract, schema, security header or authentication change.
+
+Executed in this phase:
+
+| Check | Result / evidence |
+| --- | --- |
+| Backend tests | 122/122, real disposable PostgreSQL integration suite (`.local/phase5c-backend.log`) |
+| Backend Release build | Passed, zero warnings/errors |
+| Frontend final suite | 119/119 in 14 files; includes 8 sitemap/robots, 5 metadata/schema, 3 axe/dialog and 2 contrast cases |
+| TypeScript / ESLint | Passed on final source |
+| Production build | Passed; final HTTP validation uses the built app, not dev status behavior |
+| SEO + existing public/privacy HTTP | 24/24: 11 SEO checks plus 13 existing public/privacy checks |
+| Publication/cache/sitemap | 18/18; unique temporary project draft→published→unpublished, then deleted; no real profile edits |
+| Production security HTTP | 246/246; BFF/Kestrel auth, CSRF and header boundaries preserved |
+| Docker auth / connectivity / privacy | 14/14 auth checks; 6/6 connectivity and 4/4 public privacy checks; rebuilt frontend, API and PostgreSQL healthy |
+| API outage/cache | Existing `test-admin-outage.mjs` passed cached home, uncached error, three reads beyond real 300s TTL and restored API access |
+| Sitemap outage | Real HTTP 500 with no partial loc entries while API stopped |
+| Production dependency audit | `npm audit --omit=dev`: 0 reported vulnerabilities |
+
+The full audit reports eight moderate entries in the ESLint/typescript-eslint/minimatch development chain, not a new axe runtime dependency. No blind `audit fix`, framework upgrade or security relaxation was applied. These dev-tool warnings remain recorded, rather than being represented as a clean full dependency audit. Axe-core was already present transitively; it is now an explicit pinned development test dependency.
+
+Actual browser: available in-app browser only; no exposed Firefox/WebKit connector. Home/list/detail/login reflow measured at all six requested widths. Theme switch, EN/TR switch, public mobile menu Enter/Shift+Tab/Escape, admin login, mobile navigation overlay closure, experience form Tab and native date segment persistence were observed. CDP timeouts interrupted some subsequent clicks/keys; full select/dialog/inbox/zoom/screen-reader matrix is **not passed**. Unit checks are distinguished from browser checks in ACCESSIBILITY.md.
+
+Reload: development repeatedly reconnected HMR at roughly 0.3-second intervals; a bounded two-minute frontend log contained 330 `GET /en` entries with container restart count zero. The same development failure mode recurred; a new underlying trigger was not isolated. The looping tab was closed to keep production verification usable. Production navigation/HTTP checks did not exhibit this loop. No speculative cache/framework patch was made; rebuilding/restarting development must not be called a permanent fix.
+
+Preservation: fresh ignored `phase5c-before.dump` was created and its catalog verified before temporary account provisioning. Only the reserved test account and unique temporary project were used; existing portfolio/message records were not edited. The temporary project, administrator and its sessions were removed; removed credentials return 401 and all final database fingerprints match the baseline. Secrets, backups and browser artifacts remain ignored.
+
+Final regression correction: the existing filtered-project HTTP check still selected h3 after the listing accessibility fix deliberately changed cards to h2. Only that listing selector was updated; API-content assertions and homepage h3 checks remain intact. The final combined HTTP suite passed 24/24 after this correction.
+
+Overall status: **conditional Phase 5C acceptance**, not full cross-browser/WCAG certification. SEO and the verified accessibility fixes are implemented; the unavailable engine/assistive-technology checks and interrupted manual matrix remain explicit limitations. Phase 5D was not started and requires owner approval; no push, remote changes, deployment, cloud resources or production migrations occurred.
+
+Local implementation commit: `76a0d32` (`feat(seo): add localized metadata and accessible public semantics`). All 17 staged code/test files passed the known-private-value/secret-pattern and forbidden-path scan. The separate report commit records these results and remaining gaps. The temporary production server on port 3001 was stopped; the local Docker stack remains running.
+
+Files created: `frontend/src/lib/seo.ts`, `frontend/src/components/structured-data.tsx`, `frontend/tests/metadata.test.tsx`, `frontend/tests/accessibility.test.tsx`, `frontend/tests/contrast.test.ts`, `scripts/test-seo-http.mjs`, `scripts/test-seo-publication.mjs`, `docs/ACCESSIBILITY.md`.
+
+Files modified: `frontend/package.json`, `frontend/package-lock.json`, `frontend/src/app/(public)/[lang]/page.tsx`, `frontend/src/app/(public)/[lang]/projects/page.tsx`, `frontend/src/app/(public)/[lang]/projects/[slug]/page.tsx`, `frontend/src/app/globals.css`, `frontend/src/app/admin.css`, `frontend/src/components/project-card.tsx`, `frontend/tests/content.test.tsx`, `scripts/test-frontend-http.mjs`, `docs/SEO.md`, `docs/PHASE_5_VERIFICATION.md`.
