@@ -48,8 +48,9 @@ Inspect Compose logs with `docker compose logs api frontend postgres`. Native Po
 - Runtime cache-failure check: with a fresh production build and an explicitly
   provisioned disposable local administrator, run `node scripts/test-admin-cache-failure.mjs`.
   It uses loopback port 3002, ignored local fixture files and child-process-only
-  instrumentation; it restores the profile and stops the child in `finally`.
-  Never run concurrent profile edits during this test or deploy its local artifacts.
+  instrumentation; since Phase 5E it changes only a uniquely named disposable project,
+  deletes that fixture and stops the child in `finally`. It never changes the owner's profile.
+  Do not run concurrent verification processes sharing `.next` or deploy its local artifacts.
 
 ## Intermittent development reload
 
@@ -64,3 +65,18 @@ If it recurs, preserve Console and Network logs before restarting. Distinguish
 Document requests/HMR reconnects from component updates. Collect bounded frontend
 logs and container restart/mount information without printing configuration secrets.
 Never delete PostgreSQL volumes or reset data to resolve frontend development state.
+
+## Phase 5E HMR findings and owner-only browser checklist
+
+On 7 November the supported in-app development tab again emitted Fast Refresh/rebuilding/HMR reconnect messages; a bounded three-minute frontend log contained 85 GET /en entries. The container had zero restarts, no mounts and one next-dev/server process tree. This rules out a direct OneDrive bind-mounted source watcher in this configuration, not every filesystem/runtime cause. The count alone cannot identify navigation versus prefetch or prove a root cause. Historical Phase 5A document/restart evidence remains distinct from this sample. No speculative framework or cache-flag change was applied.
+
+The subsequent browser-free CLI probe sent exactly five sequential document GETs: all returned 200 without redirects and exactly five /en requests appeared in its bounded log. It did not connect an HMR client, so it cannot reproduce or disprove a client-triggered restart loop. No permanent fix is claimed. Browser extensions/automation remain unproven hypotheses, not assigned root causes.
+
+Computer Use stopped on native Chrome because it could not establish the current URL with sufficient confidence. The recovery work uses HTTP/tests/logs only. Do not retry via proxy, alternate automation or security-setting changes. The following checklist is **instructions for the owner, not executed tests**:
+
+1. Run the local production build separately from development, with the existing local API configuration and ADMIN_APP_ORIGIN=http://localhost:3001; from frontend use `npm run build`, then `npm run start -- --port 3001`. Close the test process afterward. Do not share private environment files.
+2. In Chrome visit `http://localhost:3001/en`, `/tr`, `/en/projects`, `/en/projects/recomind`. Open DevTools → Lighthouse → Analyze page load/Run audit with Performance, Accessibility, Best Practices and SEO. Repeat three times with consistent device/throttling/cache settings; save reports locally, record cold/warm conditions and LCP/CLS/TBT. Lab scores are not field INP. [Official Lighthouse instructions](https://developer.chrome.com/docs/lighthouse/overview).
+3. Repeat public navigation/theme/language/contact validation/404 in Firefox and Safari/WebKit where available. Test widths 320, 390, 768, 1024 and 1440; both themes, 200%/400% zoom, reduced motion, visible focus, overflow and touch targets. Record browser/version and exact failures.
+4. Use Tab/Shift+Tab/Enter/Escape for menus, pagination, forms, date/select controls and dialogs; verify trapping and return focus. Use an actual screen reader to check labels, landmarks, errors/status announcements. Automated DOM/contrast tests do not replace this.
+5. With an explicitly provisioned disposable admin, check login, mobile sidebar, project/experience/skill/education forms, date persistence, confirm/cancel, and logout/replay. Use only disposable records; do not edit/delete real portfolio content or historical inbox messages. Read inbox only; keep sender details out of screenshots/reports. Remove fixture accounts/sessions afterward.
+6. Preserve Console and Network logs locally. Compare a single development tab on `http://localhost:3000/en` with production: distinguish Document reloads, RSC/prefetch requests and API requests; correlate HMR restart payloads and timestamps. A stable production run or restart does not prove a permanent development fix.

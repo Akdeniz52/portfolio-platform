@@ -180,3 +180,52 @@ Remaining limitations: browser Performance API was unavailable in the supported 
 Preservation: fresh ignored dump/catalog verified before content mutation tests. Temporary projects, experience, skill, administrator and sessions were removed; deleted credentials return 401. Profile input fields exactly match their pre-mutation snapshot. Profile UpdatedAt legitimately advanced through update/restore; the Profiles table fingerprint therefore differs, while every other table fingerprint matches the pre-provisioning baseline. No history/audit timestamp was rewritten to hide this difference. Secrets, session data, raw logs and backups remain ignored.
 
 Completion: local Phase 5D review and the focused measured optimization are complete, with the explicit measurement limitations above. Phase 5E is ready for owner consideration, not automatically approved. Modified/created files: `backend/src/Portfolio.Infrastructure/PortfolioReader.cs`, `scripts/measure-performance.mjs`, `scripts/test-content-cache.mjs`, `scripts/test-admin-cache-failure.mjs`, `docs/PERFORMANCE.md`, `docs/PHASE_5_VERIFICATION.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`.
+
+## Phase 5E — final review and safe recovery, 7 November 2026
+
+The owner authorized 5E, then explicitly authorized non-browser recovery after Computer Use could not establish the native Chrome URL safely. No browser automation, alternate route, proxy or security-setting bypass was attempted during recovery. The original in-app dev sample recorded 85 /en requests in about three minutes and repeated HMR/rebuilding messages; this alone does not identify the root cause. A later bounded CLI probe returned five 200 responses without redirects and exactly five corresponding log entries. Zero frontend restarts, no mounts and one dev process tree were reconfirmed. The production HTTP tests below are separate from browser behavior; a permanent HMR fix is not claimed.
+
+Preflight: clean Git at `402200d`; existing architecture, security, SEO, accessibility, performance and phase reports reviewed. Current npm/NuGet audit and outdated/tree queries were executed. All three Docker services were healthy; a fresh ignored `phase5e-before.dump` and its catalog were captured. Recovery identified the original temporary Next server (port 3001, PID 43828) and stopped it through its original execution session before rebuilding. One reserved `.invalid` temporary administrator and zero active sessions remained. That account was removed first, its credentials returned 401, and every database fingerprint matched the pre-provisioning baseline before new tests began. Only that reserved identity was reprovisioned for the final tests.
+
+Focused improvement: `test-admin-cache-failure.mjs` now creates and changes a unique disposable project instead of changing/restoring the real profile. Its saved/refreshed distinction, real compiled fault injection, stale EN/TR content, failed/anonymous retry and successful recovery assertions are preserved. Optimistic version checks protect cleanup; the test verifies its fixture is deleted. No application/dependency/schema change was made; Phase 5D mapper optimization remains intact.
+
+Newly executed **recovery** checks (earlier interrupted-run logs are not counted as reruns):
+
+| Check | Result |
+| --- | --- |
+| Frontend suite | 119/119 in 14 files, including axe/contrast and BFF partial-save tests |
+| Backend suite | 122/122 with disposable PostgreSQL test databases |
+| TypeScript / ESLint / Next production build | Passed |
+| Backend Release build | Passed, zero warnings/errors |
+| Public/SEO/privacy production HTTP | 24/24 |
+| Security / auth HTTP | 246/246 and 14/14 |
+| Publication/sitemap/draft exclusion | 18/18 |
+| Disposable experience/skill EN/TR cache | 16/16 |
+| Production invalidation failure/retry | 11/11, disposable project deleted |
+| Bounded development CLI probe | 5/5 HTTP 200, no redirects; not an HMR/browser test |
+| Real login abuse | 3/3: lockout, generic failures, rate limit |
+| Real API outage/recovery | Passed cached/uncached cases, three requests beyond the real 300s TTL, API restarted and access recovered |
+| Docker connectivity / public privacy | 6/6 plus 4/4 |
+| Final disposable identity cleanup | Removed credentials and captured pre-deletion cookie both return 401 |
+
+The old profile-mutation production script was intentionally not rerun: the latest scope prohibits unnecessary real portfolio edits. Equivalent project failure/publication and disposable content invalidation paths were tested; historical profile-update evidence remains in 5D. No manual browser test is substituted by these HTTP/unit results.
+
+Dependency decision: full npm audit reports eight moderate dev-chain entries, production audit zero; NuGet vulnerable inspection reports none across five projects. Each affected package, installed version, path, advisory and reachability/compatibility decision is in SECURITY_REVIEW.md. Upstream typescript-estree still requires minimatch 10.x while the advisory patch is 11.0.1; no unverified major override or incompatible Next downgrade was applied. The eight findings remain open.
+
+### Remaining risks and Phase 6 gate
+
+| Item | Severity / impact | Required action |
+| --- | --- | --- |
+| Development HMR restart loop | Medium development reliability; no demonstrated production HTTP loop | Preserve diagnostics; owner single-tab Console/Network reproduction; not a proven permanent fix |
+| Eight minimatch-chain findings | Moderate dev-tool DoS advisory; no identified public request path | Track compatible upstream fix; avoid untrusted tooling/configuration with secrets; reassess before enabling CI |
+| Browser/keyboard/screen-reader coverage | Medium release-verification gap, not a passing compatibility claim | Owner completes Firefox/Safari, widths 320/390/768/1024/1440, themes, zoom, forms/date/dialogs/admin flows before public launch |
+| Lighthouse/Core Web Vitals | Unmeasured performance risk | Owner runs consistent local production lab reports; do not infer field INP or compliance |
+| Cloud/TLS/proxy/environment behavior | Expected unverified Phase 6 scope | Explicit Phase 6 approval, then manual deployment preparation and owner-controlled launch checks |
+
+Final cleanup: the first post-abuse cleanup committed deletion of the temporary account/session, but its immediate credential-status assertion failed; that status was not captured, so a rate-limit explanation is only a possibility. Subsequent inspection found zero fixture accounts and old credentials returned 401. A final controlled provision/login/delete cycle proved both the old credentials and the captured pre-deletion cookie return 401. Every table fingerprint exactly matches the original Phase 5E baseline, including profile audit timestamps, contact messages, legitimate identity data and migrations. All disposable project/experience/skill records are gone. The 48,660-byte ignored backup and verified catalog remain available. No original portfolio record was edited in this recovery.
+
+Final listener inspection found zero listeners on 3001 and 3002; the prior temporary execution session had already ended. No unrelated process was terminated. All three intended Docker services were healthy. Private env, fixture and backup paths remain ignored; staged secret checks precede the local commit. Browser test execution was not retried after the safety restriction.
+
+Status: **conditionally completed; CONDITIONALLY READY FOR PHASE 6**. Core local checks and cleanup pass; missing essential browser acceptance remains explicit. This is neither full production readiness nor permission to deploy. Owner-only local browser/Lighthouse instructions are in TROUBLESHOOTING.md. Phase 6, push, remotes, cloud resources and deployment remain untouched.
+
+Files changed: `scripts/test-admin-cache-failure.mjs`, `docs/PHASE_5_VERIFICATION.md`, `docs/SECURITY_REVIEW.md`, `docs/TROUBLESHOOTING.md`, `docs/ROADMAP.md`. Prior implementation commit `402200d` is preserved; the final response records the new verified local commit and actual working-tree status.

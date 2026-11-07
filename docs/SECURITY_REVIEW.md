@@ -98,8 +98,35 @@ Phase 5B acceptance is met for the requested local review, fixes and verificatio
 
 Modified files: `backend/src/Portfolio.Api/Program.cs`, `backend/tests/Portfolio.Tests/AdminTests.cs`, `backend/tests/Portfolio.Tests/PublicApiTests.cs`, `frontend/next.config.ts`, `frontend/tests/admin-bff.test.ts`, `frontend/tests/security-rendering.test.tsx`, `scripts/test-security-http.mjs`, `scripts/test-login-abuse-http.mjs`, `docs/SECURITY_REVIEW.md`, `docs/PHASE_5_VERIFICATION.md`. Local evidence/credentials/backups remain ignored. Commit identity stays repository-local and uses the approved GitHub noreply address; the final response records the resulting commit hash and working-tree state.
 
-## References
+## Phase 5E dependency review — 7 November 2026
 
-Closeout resumed on 6 November 2026 after automatic approval review could not complete the local commit because of a usage limit. The targeted frontend security/privacy suite was rerun: **43/43 passed**. Docker remains 3/3 healthy and every table fingerprint still matches. No temporary listeners remain on ports 3001/3002/3005. The last two HTTP-script edits only prevent assertion failures from printing private input/response values; both scripts passed syntax checks. The full HTTP/browser results above were executed on 5 November and were not rerun during this closeout. No application code changed after those checks.
+Executed npm audit (all dependencies and omit=dev), npm outdated, npm ls --all, targeted npm ls/minimatch and registry metadata queries. Current results: **8 moderate development findings, 0 production findings**; no high/critical npm findings. This is an audit result, not a universal guarantee. No package or lockfile was changed.
+
+All eight findings share [GHSA-g3hv-75wg-m249 / CVE-2026-118764](https://github.com/advisories/GHSA-g3hv-75wg-m249), glob preprocessing amplification in minimatch >=7.0.0 <11.0.1 with optimizationLevel >=2. Patched version: 11.0.1. Each affected audit entry is listed separately below; they are not eight independent CVEs.
+
+| Audit entry | Installed version | Dependency path / propagation |
+| --- | --- | --- |
+| eslint-config-next | 16.4.3 | Direct dev dependency → typescript-eslint |
+| typescript-eslint | 8.71.2 | eslint-config-next → parser/plugin/estree/utils |
+| @typescript-eslint/eslint-plugin | 8.71.2 | typescript-eslint → parser/type-utils/utils |
+| @typescript-eslint/parser | 8.71.2 | typescript-eslint → typescript-estree |
+| @typescript-eslint/type-utils | 8.71.2 | eslint-plugin → typescript-estree/utils |
+| @typescript-eslint/utils | 8.71.2 | typescript-eslint/plugin → typescript-estree |
+| @typescript-eslint/typescript-estree | 8.71.2 | parser/utils → minimatch |
+| minimatch | 10.2.6 | typescript-estree; vulnerable leaf |
+
+Reachability assessment: installed typescript-estree calls minimatch for configured allowDefaultProject patterns with `{dot:true}`, without optimizationLevel >=2. This project does not configure allowDefaultProject or accept public user glob patterns into lint. No production request path to this vulnerable development call was identified. Risk remains when processing untrusted repository/tool configuration or if upstream usage changes; do not run untrusted configurations with secrets. Other ESLint plugin paths resolve minimatch 3.1.5, outside this advisory's affected range.
+
+Compatibility decision: registry reports typescript-estree 8.72.1 still requires minimatch ^10.2.2; eslint-config-next 16.4.5 still uses typescript-eslint ^8.56.0. npm's suggested eslint-config-next 15.5.29 downgrade is incompatible with the chosen Next 16 alignment. A forced minimatch 11 override crosses the parent's declared major range. Neither is a verified compatible fix, so no force/downgrade/override was applied. Track an upstream compatible release, then rerun audit, lint, types, tests and build. Outdated framework/UI packages alone are not evidence requiring unrelated upgrades.
+
+Executed .NET SDK `list ... package --vulnerable --include-transitive --format json` and `--outdated --include-transitive`: all five solution projects were inspected; no vulnerabilities reported by NuGet. Outdated results include Microsoft 10.0.12 packages with 10.0.14 available and unrelated transitive major updates. No target framework/dependency changes were justified by a reported vulnerability; net10.0 and the Phase 5D mapper optimization are preserved. This does not certify every package's support lifecycle. Raw audit/version/tree outputs remain ignored under `.local/phase5e-*`.
+
+Current public rendering includes Phase 5C's deliberately escaped JSON-LD script; the older Phase 5B observation of no dangerouslySetInnerHTML is historical. The serializer escapes `<` and line separators, uses explicit public fields and has hostile-input tests. Generic HTML remains React-escaped. See SEO.md and the Phase 5E regression table for current evidence.
+
+Browser testing stopped when Computer Use could not establish the Windows Chrome URL safely. No alternate browser/CLI automation was used to circumvent that decision. Firefox/WebKit, remaining manual accessibility and Lighthouse remain unverified. Deployment preparation readiness is conditional; no deployment permission is implied.
+
+## Historical Phase 5B closeout and references
+
+Closeout resumed on 6 November 2026 after automatic approval review could not complete the local commit because of a usage limit. The targeted frontend security/privacy suite was rerun: **43/43 passed**. Docker remained 3/3 healthy and every table fingerprint matched. No temporary listeners remained on ports 3001/3002/3005. The last two HTTP-script edits only prevented assertion failures from printing private input/response values; both scripts passed syntax checks. The full HTTP/browser results above were executed on 5 November and were not rerun during that closeout. No application code changed after those checks.
 
 The header design follows the [OWASP clickjacking defense guidance](https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html) and [HTTP header guidance](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html). Implementation uses the installed Next.js 16.4.3 `headers` documentation; no framework upgrade was made.

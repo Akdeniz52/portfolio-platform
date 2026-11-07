@@ -34,38 +34,42 @@ const origin='http://localhost:3002';
 const server=spawn(process.execPath,['--require',preload,'node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3002'],{cwd:path.join(root,'frontend'),env:{...process.env,ADMIN_APP_ORIGIN:origin,API_INTERNAL_BASE_URL:'http://localhost:5080',ADMIN_GATEWAY_KEY:key,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});
 const log=createWriteStream(path.join(local,'server.log'));
 server.stdout.pipe(log);server.stderr.pipe(log);
-let cookie='',original,version,count=0;
+let cookie='',entry,version,count=0;
 const check=(ok,label)=>{assert.ok(ok,label);count++;console.log('PASS '+label);};
 async function request(resource,method='GET',data){const response=await fetch(origin+'/api/admin/'+resource,{method,headers:{Origin:origin,'X-Admin-Request':'1','Content-Type':'application/json',Cookie:cookie},...(method==='GET'?{}:{body:JSON.stringify(data??{})})});return {response,value:await response.json()};}
 async function admin(resource,method='GET',data){const result=await request(resource,method,data);assert.ok(result.response.ok,`${method} ${resource}: ${result.response.status}`);return result.value;}
-async function publicText(lang){const dom=new JSDOM(await (await fetch(origin+'/'+lang)).text());dom.window.document.querySelectorAll('script').forEach(node=>node.remove());return dom.window.document.body.textContent;}
+async function publicText(lang){const dom=new JSDOM(await (await fetch(origin+'/'+lang+'/projects/'+entry.data.slug)).text());dom.window.document.querySelectorAll('script').forEach(node=>node.remove());return dom.window.document.body.textContent;}
 try{
  for(let attempt=0;;attempt++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}if(attempt>=60)throw Error('Production server did not start');await new Promise(r=>setTimeout(r,500));}
  const fixture=JSON.parse((await readFile(path.join(root,'.local/phase4-test-admin.json'),'utf8')).replace(/^\uFEFF/,''));
+ assert.match(fixture.email,/^phase4-[a-f0-9]{32}@example\.invalid$/);
  const login=await request('session','POST',fixture);assert.equal(login.response.status,200);cookie=login.response.headers.get('set-cookie').split(';')[0];
- const profile=await admin('profile');original=profile.data;version=profile.updatedAt;
- await writeFile(path.join(local,'profile-restore.json'),JSON.stringify(profile));
+ const category=(await admin('project-categories')).items.find(x=>x.data.isPublished);assert.ok(category);
+ const slug='phase-five-cache-fault-'+Date.now();
+ entry=(await admin('projects','POST',{data:{title:slug,slug,summaryEn:'Disposable cache test',summaryTr:'Geçici önbellek testi',descriptionEn:'Disposable test only',descriptionTr:'Yalnızca geçici test',categoryId:category.id,technologies:[],images:[],isPublished:true,isFeatured:false,sortOrder:9999}})).data;
+ version=entry.updatedAt;
+ const resource='projects/'+entry.id;
  // Establish this process's baseline after earlier tests may have changed the shared build cache.
  // The injected fault is not armed yet; the failing-invalidation assertions below remain unchanged.
  assert.equal((await admin('refresh','POST')).refreshed,true);
- for(const lang of ['en','tr'])assert.ok((await publicText(lang)).includes(original[lang==='en'?'titleEn':'titleTr']),'Warm profile '+lang);
+ for(const lang of ['en','tr'])assert.ok((await publicText(lang)).includes(entry.data.title),'Warm disposable project '+lang);
  await writeFile(flag,'armed');
- const changed={...original,titleEn:'Phase Four runtime failure EN',titleTr:'Phase Four çalışma zamanı TR'};
- const saved=await request('profile','PUT',{data:changed,expectedUpdatedAt:version});
+ const changed={...entry.data,title:slug+' edited'};
+ const saved=await request(resource,'PUT',{data:changed,expectedUpdatedAt:version});
  version=saved.value.data?.updatedAt??version;
  check(saved.response.status===200&&saved.value.saved===true&&saved.value.refreshed===false,'HTTP 200 distinguishes committed mutation from failed invalidation');
  check((await readFile(path.join(local,'hook-observed'),'utf8'))==='injected','Production compiled revalidation function reached injected fault');
- check((await admin('profile')).data.titleEn===changed.titleEn,'Database mutation persisted despite refresh failure');
- for(const lang of ['en','tr']){const html=await publicText(lang);check(!html.includes(changed[lang==='en'?'titleEn':'titleTr']),'Warm public cache remains stale until retry '+lang);}
+ check((await admin(resource)).data.title===changed.title,'Database mutation persisted despite refresh failure');
+ for(const lang of ['en','tr']){const html=await publicText(lang);check(!html.includes(changed.title),'Warm public cache remains stale until retry '+lang);}
  const retry=await request('refresh','POST');check(retry.response.status===503,'Failed authenticated retry returns 503');
  await unlink(flag);
  const anonymousCookie=cookie;cookie='';check((await request('refresh','POST')).response.status===401,'Anonymous retry rejected');cookie=anonymousCookie;
  check((await admin('refresh','POST')).refreshed===true,'Authenticated retry succeeds after fault removal');
- for(const lang of ['en','tr'])check((await publicText(lang)).includes(changed[lang==='en'?'titleEn':'titleTr']),'Retry refreshes public localized content '+lang);
+ for(const lang of ['en','tr'])check((await publicText(lang)).includes(changed.title),'Retry refreshes public localized content '+lang);
 }finally{
  await unlink(flag).catch(e=>{if(e.code!=='ENOENT')throw e;});
  try{
-  if(original){const current=await admin('profile');assert.equal(current.updatedAt,version,'Do not overwrite a concurrent profile edit');const restored=await admin('profile','PUT',{data:original,expectedUpdatedAt:version});assert.equal(restored.refreshed,true);check(JSON.stringify((await admin('profile')).data)===JSON.stringify(original),'Original profile restored');}
+  if(entry){const current=await admin('projects/'+entry.id);assert.equal(current.updatedAt,version,'Do not delete a concurrently changed fixture');await admin('projects/'+entry.id+'?version='+encodeURIComponent(version),'DELETE');check((await request('projects/'+entry.id)).response.status===404,'Disposable project removed');}
   if(cookie)await admin('session','DELETE');
  }finally{server.kill();log.end();}
 }
