@@ -2,3 +2,10 @@
 **/obj
 **/.env*
 **/*.user
+**/appsettings.*.local.json
+**/secrets.json
+**/credentials.json
+**/*.dump
+**/*.backup
+**/*.bak
+**/TestResults

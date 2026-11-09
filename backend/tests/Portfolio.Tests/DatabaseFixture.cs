@@ -68,7 +68,7 @@ public sealed class PortfolioFactory(string connectionString, string environment
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
-        builder.UseSetting("AllowedOrigins:0", "http://localhost:3000");
+        builder.UseSetting("AllowedOrigins:0", environment == "Production" ? "https://portfolio.example.invalid" : "http://localhost:3000");
         builder.UseSetting("AdminGateway:Key", new string('a', 64));
     }
 }

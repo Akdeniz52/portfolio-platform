@@ -89,6 +89,9 @@ if (origins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri)
     || origin.Contains('*') || origin.EndsWith('/')))
     throw new InvalidOperationException("AllowedOrigins must contain explicit HTTP(S) origins without trailing slashes.");
 
+if (builder.Environment.IsProduction())
+    ProductionConfiguration.Validate(origins, builder.Configuration["AdminGateway:Key"]);
+
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     if (origins.Length > 0)

@@ -1,0 +1,24 @@
+# Build context: backend/ (repository root: docker build -f backend/Dockerfile.production backend)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props NuGet.Config ./
+COPY src/Portfolio.Domain/Portfolio.Domain.csproj src/Portfolio.Domain/packages.lock.json src/Portfolio.Domain/
+COPY src/Portfolio.Application/Portfolio.Application.csproj src/Portfolio.Application/packages.lock.json src/Portfolio.Application/
+COPY src/Portfolio.Infrastructure/Portfolio.Infrastructure.csproj src/Portfolio.Infrastructure/packages.lock.json src/Portfolio.Infrastructure/
+COPY src/Portfolio.Api/Portfolio.Api.csproj src/Portfolio.Api/packages.lock.json src/Portfolio.Api/
+RUN dotnet restore src/Portfolio.Api/Portfolio.Api.csproj --locked-mode --configfile NuGet.Config
+COPY src/ src/
+RUN dotnet publish src/Portfolio.Api/Portfolio.Api.csproj -c Release --no-restore -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+ENV ASPNETCORE_ENVIRONMENT=Production \
+    ASPNETCORE_HTTP_PORTS=8080
+COPY --from=build /out/ ./
+# Development defaults must not travel into the runtime image.
+RUN rm -f appsettings.Development.json
+USER $APP_UID
+EXPOSE 8080
+# Render supplies PORT; Program.cs binds 0.0.0.0. Without PORT, HTTP_PORTS is the fallback.
+# Render health check: /health. No curl/SDK, migrations, seeding or persistent local state.
+ENTRYPOINT ["dotnet", "Portfolio.Api.dll"]

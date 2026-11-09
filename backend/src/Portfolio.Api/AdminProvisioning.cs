@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Portfolio.Infrastructure.Authentication;
 using Portfolio.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Portfolio.Api;
 
@@ -9,6 +10,15 @@ public static class AdminProvisioning
     public static async Task RunAsync(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
+        if (scope.ServiceProvider.GetRequiredService<IHostEnvironment>().IsProduction())
+        {
+            var connection = scope.ServiceProvider.GetRequiredService<PortfolioDbContext>().Database.GetDbConnection();
+            var target = $"{connection.DataSource}/{connection.Database}";
+            Console.WriteLine($"Production administrator target: {target}");
+            Console.Write("Type the complete target above to confirm (no database writes yet): ");
+            if (!string.Equals(Console.ReadLine(), target, StringComparison.Ordinal))
+                throw new InvalidOperationException("Database confirmation did not match; no administrator was created.");
+        }
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         Console.Write("Private administrator email: ");

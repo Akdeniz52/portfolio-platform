@@ -1,0 +1,30 @@
+// Vercel build preflight only. Does not load local .env files or contact any server.
+import { pathToFileURL } from 'node:url';
+
+export function validateDeploymentEnvironment(env) {
+  for (const key of ['SITE_URL', 'ADMIN_APP_ORIGIN', 'API_INTERNAL_BASE_URL', 'NEXT_PUBLIC_API_BASE_URL']) {
+    let url;
+    try { url = new URL(env[key]); } catch { throw new Error(`${key} must be a configured HTTPS origin`); }
+    if (url.origin !== env[key] || url.protocol !== 'https:' || url.username || url.password ||
+        url.hostname === 'localhost' || url.hostname.endsWith('.localhost') ||
+        url.hostname === '[::1]' || /^127\./.test(url.hostname) ||
+        /YOUR-|REPLACE/i.test(url.hostname))
+      throw new Error(`${key} must be a non-placeholder public HTTPS origin without a path`);
+  }
+  if (env.SITE_URL !== env.ADMIN_APP_ORIGIN)
+    throw new Error('SITE_URL and ADMIN_APP_ORIGIN must match the stable production origin');
+  if (env.API_INTERNAL_BASE_URL !== env.NEXT_PUBLIC_API_BASE_URL)
+    throw new Error('Both API origins must target the same Render service');
+  if (!env.ADMIN_GATEWAY_KEY || env.ADMIN_GATEWAY_KEY.trim().length < 64)
+    throw new Error('ADMIN_GATEWAY_KEY must contain at least 64 characters');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    validateDeploymentEnvironment(process.env);
+    console.log('Production frontend environment valid (values redacted).');
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
