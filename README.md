@@ -1,6 +1,6 @@
 # Abdullah Akdeniz — Portfolio Platform
 
-A phased Next.js + ASP.NET Core 10 + PostgreSQL portfolio project. Public EN/TR pages, themes, project details, contact persistence and secure administration are implemented. **Current authorized scope: Phase 5A baseline and responsive verification.** The owner carried the outstanding Phase 4 mobile/tablet checks into this subphase; see [current verification](docs/PHASE_5_VERIFICATION.md).
+A phased Next.js + ASP.NET Core 10 + PostgreSQL portfolio project. Public EN/TR pages, themes, project details, contact persistence and secure administration are implemented. **Current scope: Phase 6B manual deployment documentation.** Phase 5E and 6A are conditionally completed; their documented limitations remain. See the [Turkish deployment guide](docs/DEPLOYMENT_GUIDE.md) and [Phase 6B verification](docs/PHASE_6B_VERIFICATION.md). Phase 6C requires separate approval; no deployment has occurred.
 
 The subsequent [privacy update](docs/PRIVACY_UPDATE.md) restricts direct contact to the form and LinkedIn. Owner email/phone details are not part of the public contract. Submitted messages stay private in PostgreSQL; no notification email is sent.
 
@@ -127,9 +127,9 @@ Backend tests cover contact validation, persistence, query contracts, publishing
 
 If you change native ports, update both API URLs in `frontend/.env.local`, set `$env:PORT='<frontend-port>'` before `npm run dev`, configure the API's allowed browser origin, and set smoke-test URLs. Compose wires local ports automatically. `NEXT_PUBLIC_API_BASE_URL` is a public origin, never a secret or database connection string.
 
-## Deferred functionality
+## Deployment preparation
 
-There are no default administrator credentials or public content CRUD endpoints. Administrators are explicitly provisioned; content management requires authorization. Production Dockerfiles, manual deployment documentation and inactive CI/CD templates remain Phase 6. No push, deployment or external resource creation is authorized.
+There are no default administrator credentials or public content CRUD endpoints. Administrators are explicitly provisioned; content management requires authorization. Phase 6A provides a separate production backend Dockerfile, environment templates and an inactive CI template; see [deployment architecture](docs/DEPLOYMENT_ARCHITECTURE.md) and [6A verification](docs/PHASE_6A_VERIFICATION.md). Phase 6B documents owner-executed deployment. Production migration/provisioning must not use local helpers that load `.env`. No push, deployment or external resource creation was performed.
 # Phase 4 administration
 
 The implemented local admin workspace is at `/en/admin` and `/tr/admin`.
@@ -137,4 +137,4 @@ See [authentication](docs/AUTHENTICATION.md), [admin operations](docs/ADMIN_DASH
 and [current verification](docs/PHASE_4_VERIFICATION.md). Provision an owner account
 explicitly with `./scripts/Provision-Administrator.ps1`; no default credentials exist.
 Phase 4 final browser verification is still tracked separately from implementation.
-Only Phase 5A is currently authorized. Phase 5B–5E each require separate owner approval; Phase 6 and deployment have not started.
+Subsequent Phase 5 approvals and conditional acceptance are recorded in [Phase 5 verification](docs/PHASE_5_VERIFICATION.md). Phase 6B is documentation only; the complete owner workflow is in [DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md). Its commands are instructions for the owner, not evidence of executed cloud operations.

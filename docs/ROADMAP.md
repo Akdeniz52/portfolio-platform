@@ -22,7 +22,13 @@ The owner's latest six-phase protocol overrides the seven-phase ordering in the 
 - Public caching must reduce Render calls and recover after admin edits. No keep-alive polling to circumvent free-tier sleep behavior.
 - Hosting targets are Vercel Hobby, Render Free and Neon Free, subject to provider eligibility/limits at deployment time. No guaranteed permanent free hosting.
 
-## Current scope boundary
+## Current scope boundary — 12 November 2026
+
+Phase 5E and Phase 6A are conditionally completed. Phase 6A commits are `309e764` and `abeade4`; see [actual 6A checks](PHASE_6A_VERIFICATION.md). Phase 6B is explicitly authorized and supplies the [Turkish owner deployment guide](DEPLOYMENT_GUIDE.md) with a separate [documentation verification report](PHASE_6B_VERIFICATION.md). No cloud operation, remote change, push, production migration/admin, secret generation or CI activation was performed.
+
+Phase 6C local production rehearsal remains **not authorized**. Provider HTTPS/proxy/IP rate limiting, cold starts, Vercel distributed cache, browser/accessibility gaps, unmeasured Web Vitals and the development dependency findings remain open. The guide documents these gates without marking them solved.
+
+## Historical scope decisions through Phase 5E
 
 Phases 1–4 and the privacy update are implemented. On 5 November the owner explicitly authorized Phase 5A while carrying forward the Phase 4 responsive verification gap. Actual viewport control now works: public pages, admin overview/forms, login and confirmation dialog were checked at 320/375/390/768/1024/1440px, and a mobile navigation defect was fixed. See PHASE_5_VERIFICATION.md for the exact coverage and the unresolved intermittent development reload issue. Historical Phase 4 evidence remains in PHASE_4_VERIFICATION.md.
 

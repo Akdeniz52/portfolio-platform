@@ -2,6 +2,8 @@
 
 Prepared 9 November 2026. This is configuration design, not the Phase 6B tutorial or approval to deploy. Only local validation was authorized. See `PHASE_6A_VERIFICATION.md` for executed checks and remaining limitations.
 
+12 November documentation update: the separately authorized Turkish [Phase 6B guide](DEPLOYMENT_GUIDE.md) now expands the owner workflow. No infrastructure/source changes accompany it. The guide makes the empty-profile seed prerequisite explicit, distinguishes inactive CI PR/manual triggers from push deployments, and uses EF `--no-transactions` SQL with psql `--single-transaction` to avoid nested transaction boundaries. The earlier 6A SQL artifact is not the input for that revised owner procedure. Cloud execution and proxy rate-limit fairness remain unverified.
+
 ## Topology and exact project paths
 
 Browser → Vercel Next.js → Render ASP.NET Core → Neon PostgreSQL. The public contact form calls Render directly; administrator requests use the same-origin Next.js BFF. No shared cookie domain, custom domain, Redis, worker, cron or paid storage is required by the code.

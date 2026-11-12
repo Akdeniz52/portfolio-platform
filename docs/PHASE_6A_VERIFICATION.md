@@ -2,6 +2,8 @@
 
 Documentation finalized on 12 November 2026. On resuming, HEAD was still `309e764`, with no tracked code changes; only these three documentation files remained untracked. The test results below were executed on 9 November, not rerun on 12 November. Final documentation review, staged-file checks and privacy scanning were repeated before the documentation commit.
 
+Subsequent note: Phase 6B was separately authorized and completed as documentation; see [its report](PHASE_6B_VERIFICATION.md) and [the expanded guide](DEPLOYMENT_GUIDE.md). References below to an outline and future 6B approval describe the historical 6A checkpoint. No historical test outcome has been revised.
+
 ## Status and boundary
 
 **Conditionally completed.** Local deployment preparation and the checks below passed. Cloud behavior, proxy-aware rate limiting and inherited Phase 5E limitations remain release conditions. This is not a declaration of fully verified production readiness. Phase 6B may begin after owner approval; Phase 6C also needs separate approval.
