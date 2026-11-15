@@ -22,18 +22,54 @@ public sealed class DatabaseFixture : IAsyncLifetime
         var settings = new NpgsqlConnectionStringBuilder(input);
         if (settings.Host is not ("127.0.0.1" or "localhost" or "::1"))
             throw new InvalidOperationException("Integration tests may create databases only on a loopback PostgreSQL server.");
-        settings.Database = "postgres";
-        settings.Pooling = false;
-        adminConnection = settings.ConnectionString;
-        await using var admin = new NpgsqlConnection(adminConnection);
-        await admin.OpenAsync();
-        await using var create = new NpgsqlCommand($"CREATE DATABASE \"{databaseName}\"", admin);
-        await create.ExecuteNonQueryAsync();
-        ownsDatabase = true;
+        var rehearsalInstance = Environment.GetEnvironmentVariable("PORTFOLIO_REHEARSAL_INSTANCE");
+        if (rehearsalInstance is not null || settings.Port == 55432 || settings.Database == "portfolio_6c_disposable")
+        {
+            if (rehearsalInstance is null || !System.Text.RegularExpressions.Regex.IsMatch(rehearsalInstance, @"\A[a-f0-9]{64}\z") ||
+                settings.Host != "127.0.0.1" || settings.Port != 55432 || settings.Database != "portfolio_6c_disposable" ||
+                settings.Username != "rehearsal_user")
+                throw new InvalidOperationException("Invalid rehearsal database connection.");
+            settings.Pooling = false;
+            await using var identity = new NpgsqlConnection(settings.ConnectionString);
+            await identity.OpenAsync();
+            await VerifyRehearsalAsync(identity, rehearsalInstance);
+            // Create the disposable test database through this same verified connection.
+            await CreateDatabaseAsync(identity);
+            adminConnection = settings.ConnectionString;
+        }
+        else
+        {
+            settings.Database = "postgres";
+            settings.Pooling = false;
+            adminConnection = settings.ConnectionString;
+            await using var admin = new NpgsqlConnection(adminConnection);
+            await admin.OpenAsync();
+            await CreateDatabaseAsync(admin);
+        }
         settings.Database = databaseName;
         ConnectionString = settings.ConnectionString;
         await using var db = CreateContext();
         await db.Database.MigrateAsync();
+    }
+
+    private async Task CreateDatabaseAsync(NpgsqlConnection admin)
+    {
+        await using var create = new NpgsqlCommand($"CREATE DATABASE \"{databaseName}\"", admin);
+        await create.ExecuteNonQueryAsync();
+        ownsDatabase = true;
+    }
+
+    private static async Task VerifyRehearsalAsync(NpgsqlConnection connection, string rehearsalInstance)
+    {
+        await using var check = new NpgsqlCommand("""
+            SELECT current_user = 'rehearsal_user' AND inet_server_addr() IS NOT NULL AND inet_server_port() = 5432
+                AND shobj_description(oid, 'pg_database') =
+                  ('phase-6c-01a-disposable:' || @instance || ':' || (SELECT system_identifier FROM pg_control_system()))
+            FROM pg_database WHERE datname = 'portfolio_6c_disposable'
+            """, connection);
+        check.Parameters.AddWithValue("instance", rehearsalInstance);
+        if (await check.ExecuteScalarAsync() is not true)
+            throw new InvalidOperationException("PostgreSQL rehearsal identity did not match on the published connection.");
     }
 
     public PortfolioDbContext CreateContext() => new(new DbContextOptionsBuilder<PortfolioDbContext>()
@@ -56,6 +92,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         // Only the random database successfully created by this fixture can be removed.
         await using var admin = new NpgsqlConnection(adminConnection);
         await admin.OpenAsync();
+        if (Environment.GetEnvironmentVariable("PORTFOLIO_REHEARSAL_INSTANCE") is { } instance)
+            await VerifyRehearsalAsync(admin, instance);
         await using var drop = new NpgsqlCommand($"DROP DATABASE \"{databaseName}\" WITH (FORCE)", admin);
         await drop.ExecuteNonQueryAsync();
         ownsDatabase = false;

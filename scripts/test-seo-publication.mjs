@@ -1,11 +1,12 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Only a uniquely named disposable project is written. Existing content is never edited.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-const origin='http://localhost:3001';
-const fixture=JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
+const { api, frontend, fetch, adminOrigin } = testHttp();
+const origin = frontend;
+const fixture = await rehearsalAdmin();
 assert.ok(/^phase4-[a-f0-9]{32}@example\.invalid$/.test(fixture.email));
 let cookie='', entry, checks=0;
-async function admin(path,method='GET',body){const r=await fetch(origin+'/api/admin/'+path,{method,headers:{Origin:origin,'X-Admin-Request':'1','Content-Type':'application/json',Cookie:cookie},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});assert.ok(r.ok,`Admin status ${r.status}`);if(path==='session'&&method==='POST')cookie=r.headers.get('set-cookie').split(';')[0];return r.json();}
+async function admin(path,method='GET',body){const r=await fetch(origin+'/api/admin/'+path,{method,headers:{Origin:adminOrigin,'X-Admin-Request':'1','Content-Type':'application/json',Cookie:cookie},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});assert.ok(r.ok,`Admin status ${r.status}`);if(path==='session'&&method==='POST')cookie=r.headers.get('set-cookie').split(';')[0];return r.json();}
 const slug='phase-five-seo-'+Date.now();
 async function verify(published){const sitemap=await fetch(origin+'/sitemap.xml').then(r=>r.text());for(const lang of ['en','tr']){assert.equal(sitemap.includes('/'+lang+'/projects/'+slug),published);checks++;const page=await fetch(origin+'/'+lang+'/projects/'+slug);assert.equal(page.status,published?200:404);const html=await page.text();assert.equal(html.includes('"@type":"CreativeWork"'),published);checks+=2;}}
 try{

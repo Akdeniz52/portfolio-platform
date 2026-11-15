@@ -91,8 +91,6 @@ Alternatively, use your own local PostgreSQL database and set `ConnectionStrings
 ```powershell
 dotnet restore backend/Portfolio.slnx --locked-mode --configfile backend/NuGet.Config
 dotnet build backend/Portfolio.slnx --configuration Release --no-restore
-# Requires the local PostgreSQL cluster; uses separate disposable test databases:
-./scripts/Test-Backend.ps1
 cd frontend
 npm ci
 npm run typecheck
@@ -100,13 +98,11 @@ npm run lint
 npm test
 npm run build
 cd ..
-# All three services must be running:
-node --test scripts/smoke-test.mjs
 ```
 
-The smoke suite executes real HTTP and database readiness checks. To verify a database outage, stop only the **workspace** database, set `$env:EXPECT_DATABASE_DOWN='1'`, and rerun the suite. Liveness must stay 200, readiness and frontend connectivity must return 503. Remove that variable and restart the workspace database afterward. In Compose use `docker compose stop postgres` / `docker compose start postgres`.
+The backend integration and HTTP smoke scripts require the [verified local rehearsal target](deploy/rehearsal/README.md). The production image suite checks database unavailability with its own isolated API container.
 
-Backend tests cover contact validation, persistence, query contracts, publishing, CORS, rate limiting, database errors, relational constraints, seed idempotency and migration rollback/reapply. They require real PostgreSQL and fail explicitly if it is unavailable. The test fixture creates and deletes only its own randomly named `portfolio_tests_*` databases on a loopback server. `TEST_API_URL` and `TEST_FRONTEND_URL` override smoke-test defaults.
+Backend tests cover contact validation, persistence, query contracts, publishing, CORS, rate limiting, database errors, relational constraints, seed idempotency and migration rollback/reapply. They require real PostgreSQL and fail explicitly if it is unavailable. The test fixture creates and deletes only its own randomly named `portfolio_tests_*` databases.
 
 ## Environment variables
 

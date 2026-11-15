@@ -1,13 +1,14 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Production-mode invalidation checks, using only uniquely named disposable content.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {JSDOM} from '../frontend/node_modules/jsdom/lib/api.js';
-const origin='http://localhost:3001';
-const fixture=JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
+const { api, frontend, fetch, adminOrigin } = testHttp();
+const origin = frontend;
+const fixture = await rehearsalAdmin();
 assert.match(fixture.email,/^phase4-[a-f0-9]{32}@example\.invalid$/);
 let cookie='',checks=0;
 async function admin(path,method='GET',data){
- const r=await fetch(origin+'/api/admin/'+path,{method,headers:{Origin:origin,'Content-Type':'application/json','X-Admin-Request':'1',Cookie:cookie},...(method==='GET'?{}:{body:JSON.stringify(data??{})})});
+ const r=await fetch(origin+'/api/admin/'+path,{method,headers:{Origin:adminOrigin,'Content-Type':'application/json','X-Admin-Request':'1',Cookie:cookie},...(method==='GET'?{}:{body:JSON.stringify(data??{})})});
  assert.ok(r.ok,`${method} ${path.split('?')[0]} status ${r.status}`);
  if(path==='session'&&method==='POST')cookie=r.headers.get('set-cookie').split(';')[0];
  const value=await r.json();if(value.saved)assert.equal(value.refreshed,true);return value;

@@ -60,11 +60,12 @@ Rolling back this initial migration to `0` drops the application tables and thei
 ## Tests
 
 ```powershell
-# Requires the workspace PostgreSQL instance to be running:
+# Requires the verified PostgreSQL-only rehearsal to be running:
+$env:REHEARSAL_PROJECT = 'portfolio-6c-rehearsal'
 ./scripts/Test-Backend.ps1
 ```
 
-The helper sets `PORTFOLIO_TEST_POSTGRES`. Fixtures reject non-loopback servers, create unique `portfolio_tests_<guid>` databases, migrate/reset/seed only those databases, and delete only databases they successfully created. The role needs CREATE DATABASE permission. No SQLite or EF in-memory substitute is used. Results are written to ignored `.local/test-results/phase-2.trx`.
+The helper verifies the [isolated rehearsal](../deploy/rehearsal/README.md) and supplies the connection to the test process. Fixtures create unique `portfolio_tests_<guid>` databases, migrate, reset and seed only those databases, and delete only databases they successfully created. Results are written to ignored `.local/test-results/phase6c-backend.trx`.
 
 Constraints verified include unique project slugs, child foreign keys, category delete restrictions, child cascades, GPA range, employment date consistency and UTC audit timestamp behavior. Migration reapplication, rollback/reapply and seed edit preservation are tested independently of public endpoint tests.
 # Phase 4 additive migration and preservation

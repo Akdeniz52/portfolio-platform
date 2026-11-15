@@ -1,12 +1,13 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Run LAST against local Docker. Locks only the explicitly disposable fixture account.
 // It intentionally fills the shared login window; allow 60 seconds before other logins.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-const origin = 'http://localhost:3000';
-const fixture = JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json', import.meta.url), 'utf8')).replace(/^\uFEFF/, ''));
+const { api, frontend, fetch, adminOrigin } = testHttp();
+const origin = frontend;
+const fixture = await rehearsalAdmin();
 assert.ok(/^phase4-[a-f0-9]{32}@example\.invalid$/.test(fixture.email), 'Only the identified disposable account is allowed');
 async function login(email, password) {
-  return fetch(origin + '/api/admin/session', {method:'POST', redirect:'manual', signal:AbortSignal.timeout(30000), headers:{Origin:origin,'Content-Type':'application/json','X-Admin-Request':'1'}, body:JSON.stringify({email,password})});
+  return fetch(origin + '/api/admin/session', {method:'POST', redirect:'manual', signal:AbortSignal.timeout(30000), headers:{Origin:adminOrigin,'Content-Type':'application/json','X-Admin-Request':'1'}, body:JSON.stringify({email,password})});
 }
 const wrong = 'DeliberatelyWrongFixturePassword!';
 let generic;

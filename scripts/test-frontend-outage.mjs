@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 import { JSDOM } from '../frontend/node_modules/jsdom/lib/api.js';
-const origin = process.env.TEST_FRONTEND_URL ?? 'http://localhost:3001';
+import { testHttp } from './rehearsal-http.mjs';
+const stack = testHttp('outage');
+const { frontend: origin, fetch } = stack;
+stack.requireApiStopped();
 async function read(path) {
   const response = await fetch(origin + path, { signal: AbortSignal.timeout(30000) });
   return new JSDOM(await response.text()).window.document;
@@ -17,6 +20,7 @@ console.log('PASS: cached homepage survives API shutdown; uncached detail shows 
 console.log('Waiting past the real 300-second cache lifetime while API remains stopped...');
 await setTimeout(310000);
 for (let attempt = 0; attempt < 3; attempt++) {
+  stack.requireApiStopped();
   const stale = await read('/en');
   assert.equal(stale.querySelector('.bio')?.textContent, biography, 'Successful content must survive failed revalidation');
   await setTimeout(1500);

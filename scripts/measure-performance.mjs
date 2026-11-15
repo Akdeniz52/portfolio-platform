@@ -1,9 +1,10 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Low-volume loopback-only synthetic HTTP measurements; never logs response bodies/cookies.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {gzipSync} from 'node:zlib';
 import {JSDOM} from '../frontend/node_modules/jsdom/lib/api.js';
-const origin='http://localhost:3001', api='http://localhost:5080';
+const { api, frontend, fetch, adminOrigin } = testHttp();
+const origin = frontend;
 const routes=['/en','/tr','/en/projects','/tr/projects','/en/projects/recomind','/tr/projects/recomind','/en/admin/login'];
 let cookie='';
 const rows=[];
@@ -30,12 +31,12 @@ try{
  for(const path of routes)await measure(origin,path);
  for(const resource of ['profile','skills','experiences','education','projects','projects/recomind','social-links'])await measure(api,'/api/'+resource+'?lang=en');
  if(process.argv.includes('--admin')){
-  const fixture=JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
+  const fixture = await rehearsalAdmin();
   assert.match(fixture.email,/^phase4-[a-f0-9]{32}@example\.invalid$/);
-  const r=await fetch(origin+'/api/admin/session',{method:'POST',headers:{Origin:origin,'X-Admin-Request':'1','Content-Type':'application/json'},body:JSON.stringify(fixture)});assert.equal(r.status,200);cookie=r.headers.get('set-cookie').split(';')[0];
+  const r=await fetch(origin+'/api/admin/session',{method:'POST',headers:{Origin:adminOrigin,'X-Admin-Request':'1','Content-Type':'application/json'},body:JSON.stringify(fixture)});assert.equal(r.status,200);cookie=r.headers.get('set-cookie').split(';')[0];
   for(const path of ['/en/admin','/en/admin/projects','/api/admin/dashboard','/api/admin/projects'])await measure(origin,path,true);
  }
  console.log(JSON.stringify({note:'Sequential 6 GETs/route, first is process-first only if started fresh; persistent caches may already be warm. Latency includes decoded body. Script gzip is offline estimate, not browser transfer or hydration. No RUM.',rows},null,2));
 }finally{
- if(cookie){const r=await fetch(origin+'/api/admin/session',{method:'DELETE',headers:{Origin:origin,'X-Admin-Request':'1','Content-Type':'application/json',Cookie:cookie},body:'{}'});assert.equal(r.status,200);}
+ if(cookie){const r=await fetch(origin+'/api/admin/session',{method:'DELETE',headers:{Origin:adminOrigin,'X-Admin-Request':'1','Content-Type':'application/json',Cookie:cookie},body:'{}'});assert.equal(r.status,200);}
 }

@@ -1,12 +1,10 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Real local HTTP regression. Uses an explicitly provisioned disposable administrator.
 // No successful content writes; credentials, cookies and private response bodies are never logged.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-const frontend = process.env.TEST_FRONTEND_URL ?? 'http://localhost:3001';
-const api = process.env.TEST_API_URL ?? 'http://localhost:5080';
-const origin = process.env.TEST_ADMIN_ORIGIN ?? frontend;
+const { api, frontend, fetch, adminOrigin: origin } = testHttp();
 for (const address of [frontend, api]) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname), 'Local targets only');
-const fixture = JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json', import.meta.url), 'utf8')).replace(/^\uFEFF/, ''));
+const fixture = await rehearsalAdmin();
 assert.ok(/^phase4-[a-f0-9]{32}@example\.invalid$/.test(fixture.email), 'Only the identified disposable account is allowed');
 let count = 0;
 function check(condition, name) { assert.ok(condition, name); count++; }
@@ -48,8 +46,8 @@ try {
     check((await call(api, '/api/contact', 'POST', { message:'x'.repeat(33000) })).status === 413, 'Kestrel contact body cap');
     const cors = await fetch(api + '/api/contact', { method:'OPTIONS', headers: {Origin:'https://evil.invalid','Access-Control-Request-Method':'POST'} });
     check(!cors.headers.has('access-control-allow-origin') && !cors.headers.has('access-control-allow-credentials'), 'Foreign CORS preflight not authorized');
-    const allowed = await fetch(api + '/api/contact', { method:'OPTIONS', headers: {Origin:'http://localhost:3000','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'} });
-    check(allowed.headers.get('access-control-allow-origin') === 'http://localhost:3000' && !allowed.headers.has('access-control-allow-credentials'), 'Explicit local public CORS without credentials');
+    const allowed = await fetch(api + '/api/contact', { method:'OPTIONS', headers: {Origin:'https://portfolio.example.invalid','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'} });
+    check(allowed.headers.get('access-control-allow-origin') === 'https://portfolio.example.invalid' && !allowed.headers.has('access-control-allow-credentials'), 'Explicit local public CORS without credentials');
   }
   const login = await call(frontend, '/api/admin/session', 'POST', fixture, 'portfolio-admin-dev=' + 'F'.repeat(64));
   check(login.status === 200, 'Real fixture login');

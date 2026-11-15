@@ -41,7 +41,7 @@ const labelsMatch = (labels, instance) => labels?.[projectLabel] === manifest.pr
 
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, openSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -53,12 +53,14 @@ function dockerClient() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(COMPOSE_|DOCKER_HOST$|DOCKER_CONTEXT$|REHEARSAL_)/i.test(key)));
   env.COMPOSE_DISABLE_ENV_FILE = '1';
-  function invoke(args, extra = {}) {
+  function invoke(args, extra = {}, input, expectedExit = false) {
     try {
       return execFileSync(executable, args, {
-        env: { ...env, ...extra }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
+        env: { ...env, ...extra }, encoding: 'utf8', input,
+        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: 30000,
       }).trim();
-    } catch {
+    } catch (error) {
+      if (expectedExit && typeof error.status === 'number' && error.status !== 0) return '';
       // Docker config and inspect may contain credentials.
       const command = args[0] === '--host' ? args.slice(2) : args;
       throw new Error('Docker command failed: ' + command.slice(0, 2).join(' '));
@@ -68,7 +70,7 @@ function dockerClient() {
   const endpoint = invoke(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}', context]);
   requireIdentity(process.platform === 'win32' &&
     /^npipe:\/\/\/\/\.\/pipe\/(dockerDesktopLinuxEngine|docker_engine)$/.test(endpoint), 'expected a local Windows Docker pipe');
-  return (args, extra) => invoke(['--host', endpoint, ...args], extra);
+  return (args, extra, input, expectedExit) => invoke(['--host', endpoint, ...args], extra, input, expectedExit);
 }
 
 const kinds = [
@@ -77,12 +79,16 @@ const kinds = [
   ['network', manifest.network, ['network', 'ls'], '{{.Name}}'],
 ];
 
-export function portOccupied(output) {
-  return lines(output).some(line => {
-    const [protocol, address, peer] = line.trim().split(/\s+/);
-    return protocol === 'TCP' && address?.endsWith(':' + manifest.port) && /^(0\.0\.0\.0|\[::\]):0$/.test(peer ?? '');
-  });
+export function portOccupied(output, port = manifest.port) {
+  return portListeners(output, port).length > 0;
 }
+
+export function portListeners(output, port) {
+  return lines(output).map(line => line.trim().split(/\s+/)).filter(([protocol, address, peer]) =>
+    protocol === 'TCP' && address?.endsWith(':' + port) && /^(0\.0\.0\.0|\[::\]):0$/.test(peer ?? ''));
+}
+
+const tcpSnapshot = () => execFileSync('netstat.exe', ['-ano', '-p', 'tcp'], { encoding: 'utf8', timeout: 15000 });
 
 function preflight(run) {
   for (const [kind, name, args, format] of kinds) {
@@ -90,8 +96,7 @@ function preflight(run) {
     requireIdentity(!run([...args, '--filter', 'label=' + projectLabel + '=' + manifest.project, '--format', format]),
       'existing rehearsal project resources');
   }
-  const tcp = execFileSync('netstat.exe', ['-ano', '-p', 'tcp'], { encoding: 'utf8', timeout: 15000 });
-  requireIdentity(!portOccupied(tcp), 'host port is occupied');
+  requireIdentity(!portOccupied(tcpSnapshot()), 'host port is occupied');
 }
 
 export function inspectPrecreation() {
@@ -105,7 +110,7 @@ function onlyInspect(run, kind, name) {
   return result[0];
 }
 
-export function verifyDockerRecords(c, v, n, { running, expectedInstance }) {
+export function verifyDockerRecords(c, v, n, { running, expectedInstance, testPeers = [] }) {
   const instance = c.Config?.Labels?.[instanceLabel];
   requireIdentity(isId(instance) && (!expectedInstance || instance === expectedInstance), 'instance label mismatch');
   requireIdentity(isId(c.Id) && isId(n.Id) && c.Name === '/' + manifest.container && v.Name === manifest.volume &&
@@ -129,7 +134,7 @@ export function verifyDockerRecords(c, v, n, { running, expectedInstance }) {
   checkBinding(host.PortBindings);
   if (running) {
     requireIdentity(c.State?.Running === true && fields(c.NetworkSettings?.Networks, [manifest.network]) &&
-      c.NetworkSettings.Networks[manifest.network].NetworkID === n.Id && fields(n.Containers, [c.Id]),
+      c.NetworkSettings.Networks[manifest.network].NetworkID === n.Id && fields(n.Containers, [c.Id, ...testPeers]),
       'unexpected running container or network attachment');
     checkBinding(c.NetworkSettings.Ports);
   } else {
@@ -144,12 +149,14 @@ function checkUsers(run, volume, containerId) {
     'unexpected volume attachment');
 }
 
-function inspectDocker(run, running, expectedInstance) {
+function inspectDocker(run, running, expectedInstance, testContainers = []) {
   const [c, v, n] = kinds.map(([kind, name]) => onlyInspect(run, kind, name));
-  const instance = verifyDockerRecords(c, v, n, { running, expectedInstance });
+  const instance = verifyDockerRecords(c, v, n, { running, expectedInstance,
+    testPeers: testContainers.filter(peer => peer.State.Running).map(peer => peer.Id) });
   for (const [index, [, name, args, format]] of kinds.entries()) {
     const entries = lines(run([...args, '--filter', 'label=' + projectLabel + '=' + manifest.project, '--format', format]));
-    requireIdentity(entries.length === 1 && entries[0] === name, 'unexpected rehearsal project resource');
+    const expected = index === 0 ? [name, ...testContainers.map(peer => peer.Name.slice(1))] : [name];
+    requireIdentity(entries.length === expected.length && expected.every(item => entries.includes(item)), 'unexpected rehearsal project resource');
   }
   checkUsers(run, v.Name, c.Id);
   return { container: c.Id, network: n.Id, volume: v.Name, instance, volumeCreated: v.CreatedAt };
@@ -173,8 +180,8 @@ const databaseQuery = `SELECT current_database(), current_user, host(inet_server
   shobj_description(oid, 'pg_database'), (SELECT system_identifier FROM pg_control_system())
   FROM pg_database WHERE datname = current_database()`;
 
-function inspectLive(run) {
-  const target = inspectDocker(run, true);
+function inspectLive(run, testContainers) {
+  const target = inspectDocker(run, true, undefined, testContainers);
   verifyDatabaseRecord(sql(run, target.container, databaseQuery), target.instance);
   return target;
 }
@@ -270,7 +277,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup'].includes(action), 'expected preflight, start, verify or cleanup');
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -279,11 +287,338 @@ async function main() {
   const handle = openSync(lock, 'wx');
   try {
     if (action === 'start') await start(run);
-    else cleanup(run);
+    else if (action === 'cleanup') cleanup(run);
+    else if (action === 'backend-tests') runBackendTests(run);
+    else if (action === 'cleanup-admin') await cleanupTestAdmin(run);
+    else await runImageTests(run);
   } finally {
     closeSync(handle);
     unlinkSync(lock);
   }
+}
+
+const testServices = Object.freeze({
+  api: { name: manifest.project + '-api', image: 'portfolio-api:phase6c', port: 55080, internal: 8080,
+    command: ['dotnet', 'Portfolio.Api.dll'] },
+  frontend: { name: manifest.project + '-frontend', image: 'portfolio-frontend:phase6c', port: 55300, internal: 3000,
+    command: ['node', 'node_modules/next/dist/bin/next', 'start', '--hostname', '0.0.0.0', '--port', '3000'] },
+});
+const originFor = service => 'http://127.0.0.1:' + service.port;
+
+export function requireTestProject(project = process.env.REHEARSAL_PROJECT) {
+  requireIdentity(project === manifest.project, 'set REHEARSAL_PROJECT explicitly to ' + manifest.project);
+}
+
+function containerEnv(container) {
+  const entries = (container.Config?.Env ?? []).map(value => {
+    const separator = value.indexOf('=');
+    requireIdentity(separator > 0, 'malformed container environment');
+    return [value.slice(0, separator), value.slice(separator + 1)];
+  });
+  const unique = new Set(entries.map(([key]) => key.toLowerCase()));
+  requireIdentity(unique.size === entries.length, 'ambiguous container environment');
+  return Object.fromEntries(entries);
+}
+
+export function verifyTestService(container, role, database, imageId, allowStopped = false) {
+  const service = testServices[role];
+  const host = container.HostConfig;
+  const portKey = service.internal + '/tcp';
+  function checkPorts(ports) {
+    const bindings = ports?.[portKey];
+    requireIdentity(fields(ports, [portKey]) && bindings?.length === 1 && bindings[0].HostIp === '127.0.0.1' &&
+      bindings[0].HostPort === String(service.port), 'unexpected ' + role + ' port binding');
+  }
+  requireIdentity(isId(container.Id) && container.Name === '/' + service.name &&
+    labelsMatch(container.Config?.Labels, database.instance) &&
+    container.Config.Labels['com.docker.compose.service'] === role &&
+    /^sha256:[a-f0-9]{64}$/.test(imageId) && container.Image === imageId && container.Config.Image === service.image &&
+    JSON.stringify([container.Path, ...container.Args]) === JSON.stringify(service.command), 'unexpected ' + role + ' identity');
+  requireIdentity(host.NetworkMode === manifest.network && !host.Privileged && !host.PublishAllPorts &&
+    !host.VolumesFrom?.length && Array.isArray(container.Mounts) && !container.Mounts.length &&
+    host.RestartPolicy?.Name === 'no', 'unexpected ' + role + ' isolation');
+  checkPorts(host.PortBindings);
+  requireIdentity(container.State?.Running || (allowStopped && container.State?.Status === 'exited'), 'unexpected ' + role + ' state');
+  if (container.State.Running) {
+    checkPorts(container.NetworkSettings?.Ports);
+    const networks = container.NetworkSettings?.Networks;
+    requireIdentity(fields(networks, [manifest.network]) && networks[manifest.network].NetworkID === database.network,
+      'unexpected ' + role + ' network');
+  }
+  const env = containerEnv(container);
+  if (role === 'api') {
+    const prefix = 'Host=' + manifest.container + ';Port=5432;Database=' + manifest.database + ';';
+    const connection = env.ConnectionStrings__DefaultConnection ?? '';
+    const overrides = Object.keys(env).filter(key =>
+      /^(?:(?:ASPNETCORE_|DOTNET_)?ConnectionStrings[:_]|PG|CUSTOMCONNSTR_|POSTGRESQLCONNSTR_)/i.test(key));
+    requireIdentity(overrides.length === 1 && overrides[0] === 'ConnectionStrings__DefaultConnection' &&
+      connection.startsWith(prefix) && /^Username=[a-z_][a-z0-9_]*;Password=[a-f0-9]{64}$/.test(connection.slice(prefix.length)) &&
+      env.PORT === '8080' && env.ASPNETCORE_ENVIRONMENT === 'Production' && !env.DOTNET_ENVIRONMENT,
+      'API database connection does not point to isolated PostgreSQL');
+  } else {
+    requireIdentity(env.API_INTERNAL_BASE_URL === 'http://' + testServices.api.name + ':8080' &&
+      [originFor(service), 'https://portfolio.example.invalid'].includes(env.ADMIN_APP_ORIGIN) &&
+      env.NEXT_PUBLIC_API_BASE_URL === originFor(testServices.api) &&
+      !env.NODE_OPTIONS, 'frontend does not point to the verified API');
+  }
+}
+
+function inspectTestStack(run, mode) {
+  const roles = ['api', 'frontend'];
+  const containers = roles.map(role => onlyInspect(run, 'container', testServices[role].name));
+  const target = inspectLive(run, containers);
+  const db = onlyInspect(run, 'container', target.container);
+  for (const [index, role] of roles.entries()) {
+    const service = testServices[role];
+    const imageId = run(['image', 'inspect', service.image, '--format', '{{.Id}}']);
+    verifyTestService(containers[index], role, target, imageId, role === 'api' && mode === 'outage');
+  }
+  // Docker DNS must map the exact names used by the checked connection settings.
+  const dns = [db, ...containers];
+  for (const [index, container] of dns.entries()) {
+    const name = container.Name.slice(1);
+    if (!container.State.Running) continue;
+    const endpoint = container.NetworkSettings.Networks[manifest.network];
+    requireIdentity(endpoint.DNSNames?.includes(name) && dns.every((other, otherIndex) => index === otherIndex ||
+      !other.NetworkSettings?.Networks?.[manifest.network]?.DNSNames?.includes(name)), 'ambiguous rehearsal DNS name');
+  }
+  return { target, containers };
+}
+
+function sameStack(before, after) {
+  requireIdentity(before.target.instance === after.target.instance &&
+    before.target.container === after.target.container && before.target.network === after.target.network &&
+    before.containers.length === after.containers.length &&
+    before.containers.every((c, index) => c.Id === after.containers[index].Id), 'rehearsal resources changed');
+}
+
+export function openTestStack(mode = 'http') {
+  requireTestProject();
+  requireIdentity(['http', 'outage'].includes(mode), 'unknown test mode');
+  const run = dockerClient();
+  const initial = inspectTestStack(run, mode);
+  function recheck() {
+    const current = inspectTestStack(run, mode);
+    sameStack(initial, current);
+    return current;
+  }
+  return Object.freeze({
+    api: originFor(testServices.api),
+    frontend: originFor(testServices.frontend),
+    adminOrigin: initial.containers[1] ? containerEnv(initial.containers[1]).ADMIN_APP_ORIGIN : undefined,
+    recheck() { recheck(); },
+    ...(mode === 'http' ? {
+      faultFrontendEnv() {
+        const [, frontend] = recheck().containers;
+        const env = containerEnv(frontend);
+        requireIdentity((env.ADMIN_GATEWAY_KEY?.length ?? 0) >= 64, 'missing rehearsal gateway key');
+        return {
+          ADMIN_GATEWAY_KEY: env.ADMIN_GATEWAY_KEY,
+          API_INTERNAL_BASE_URL: originFor(testServices.api),
+          NEXT_PUBLIC_API_BASE_URL: originFor(testServices.api),
+        };
+      },
+    } : {}),
+    ...(mode === 'outage' ? {
+      stopApi() {
+        const [api] = recheck().containers;
+        requireIdentity(api.State.Running === true, 'API is not running');
+        run(['container', 'stop', api.Id]);
+      },
+      startApi() {
+        requireIdentity(!portOccupied(tcpSnapshot(), testServices.api.port), 'rehearsal API port is occupied');
+        const [api] = recheck().containers;
+        requireIdentity(api.State.Status === 'exited', 'API is not stopped');
+        run(['container', 'start', api.Id]);
+      },
+      requireApiStopped() {
+        const [api] = recheck().containers;
+        requireIdentity(api.State.Status === 'exited', 'API must be stopped for outage assertions');
+      },
+    } : {}),
+  });
+}
+
+export function requireFaultPort(pid) {
+  const entries = portListeners(tcpSnapshot(), 55302);
+  const valid = pid === undefined ? entries.length === 0 :
+    entries.length === 1 && entries[0][1] === '127.0.0.1:55302' && Number(entries[0][4]) === pid;
+  requireIdentity(valid, 'fault-injection port is occupied or not owned by the test process');
+}
+
+
+function runBackendTests(run) {
+  const verified = inspectLive(run);
+  const pg = containerEnv(onlyInspect(run, 'container', verified.container));
+  requireIdentity(/^[a-f0-9]{64}$/.test(pg.POSTGRES_PASSWORD ?? ''), 'invalid rehearsal password format');
+  const root = join(directory, '..', '..');
+  const sdk = join(root, '.tools', 'dotnet', 'dotnet.exe');
+  const env = {
+    ...process.env,
+    DOTNET_CLI_HOME: join(root, '.local', 'dotnet-home'),
+    NUGET_PACKAGES: join(root, '.cache', 'nuget'),
+    DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+    PORTFOLIO_REHEARSAL_INSTANCE: verified.instance,
+    PORTFOLIO_TEST_POSTGRES: 'Host=127.0.0.1;Port=' + manifest.port + ';Database=' + manifest.database +
+      ';Username=' + username + ';Password=' + pg.POSTGRES_PASSWORD + ';Timeout=3',
+  };
+  const command = existsSync(sdk) ? sdk : 'dotnet';
+  if (command === sdk) env.DOTNET_ROOT = dirname(sdk);
+  const sln = join(root, 'backend', 'Portfolio.slnx');
+  execFileSync(command, ['restore', sln, '--locked-mode', '--configfile', join(root, 'backend', 'NuGet.Config')], { env, stdio: 'inherit' });
+  const current = inspectLive(run);
+  requireIdentity(current.instance === verified.instance && current.container === verified.container, 'database replaced before test');
+  execFileSync(command, ['test', sln, '--configuration', 'Release', '--no-restore', '--logger',
+    'trx;LogFileName=phase6c-backend.trx', '--results-directory', join(root, '.local', 'test-results')], { env, stdio: 'inherit' });
+}
+
+async function cleanupTestAdmin(run) {
+  const stack = inspectTestStack(run, 'http');
+  const fixtureFile = join(directory, '..', '..', '.local', 'phase6c-admin.json');
+  const { email, password } = JSON.parse(readFileSync(fixtureFile, 'utf8').replace(/^\uFEFF/, ''));
+  requireIdentity(/^phase4-[a-f0-9]{32}@example\.invalid$/.test(email) && typeof password === 'string' && password,
+    'expected disposable rehearsal credentials');
+  sameStack(stack, inspectTestStack(run, 'http'));
+  // The validated address contains no SQL syntax. The transaction locks the exact fixture row before deletion.
+  sql(run, stack.target.container, `BEGIN;
+    DO $cleanup$ DECLARE fixture_id "AspNetUsers"."Id"%TYPE;
+    BEGIN
+      SELECT "Id" INTO STRICT fixture_id FROM "AspNetUsers" WHERE "Email" = '${email}' FOR UPDATE;
+      DELETE FROM "AdminSessions" WHERE "UserId" = fixture_id;
+      DELETE FROM "AspNetUsers" WHERE "Id" = fixture_id;
+    END $cleanup$;
+    COMMIT;`);
+  sameStack(stack, inspectTestStack(run, 'http'));
+  const response = await fetch(originFor(testServices.frontend) + '/api/admin/session', {
+    method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30000),
+    headers: { Origin: containerEnv(stack.containers[1]).ADMIN_APP_ORIGIN, 'X-Admin-Request': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  requireIdentity(response.status === 401, 'removed fixture credentials should return 401');
+}
+
+async function runImageTests(run) {
+  const db = inspectLive(run);
+  const pg = containerEnv(onlyInspect(run, 'container', db.container));
+  requireIdentity(/^[a-f0-9]{64}$/.test(pg.POSTGRES_PASSWORD ?? ''), 'invalid rehearsal password format');
+  const imageTag = testServices.api.image;
+  const imageId = run(['image', 'inspect', imageTag, '--format', '{{.Id}}']);
+  const allowedOrigin = 'https://portfolio.example.invalid';
+  const config = {
+    ConnectionStrings__DefaultConnection: 'Host=' + manifest.container + ';Port=5432;Database=' + manifest.database +
+      ';Username=' + username + ';Password=' + pg.POSTGRES_PASSWORD + ';Timeout=3;Options=-c default_transaction_read_only=on',
+    AdminGateway__Key: randomBytes(32).toString('hex'),
+    AllowedOrigins__0: allowedOrigin,
+    PORT: '8097',
+  };
+  let count = 0;
+  function check(condition, label) {
+    requireIdentity(condition, 'image test failed: ' + label);
+    count++;
+    console.log('PASS ' + label);
+  }
+  async function withContainer(settings, assertions, args = []) {
+    const current = inspectLive(run);
+    requireIdentity(current.container === db.container && current.instance === db.instance, 'database replaced before image test');
+    const nonce = randomBytes(32).toString('hex');
+    const label = 'portfolio.rehearsal.image-test';
+    const labelArgs = ['--label', projectLabel + '=' + manifest.project, '--label', 'portfolio.rehearsal=' + manifest.label,
+      '--label', 'portfolio.disposable=true', '--label', instanceLabel + '=' + db.instance, '--label', label + '=' + nonce];
+    const name = manifest.project + '-image-' + nonce.slice(0, 16);
+    const network = manifest.network;
+    const port = settings.PORT === undefined ? 8080 : 8097;
+    const id = run(['container', 'create', '--pull', 'never', '--name', name, '--network', network,
+      ...labelArgs, '--read-only', '--tmpfs', '/tmp', '-p', '127.0.0.1::' + port,
+      ...Object.keys(settings).flatMap(key => ['-e', key]), ...(args.length ? ['-i'] : []), imageId, ...args], settings);
+    function ownContainer() {
+      requireIdentity(isId(id), 'invalid image-test container ID');
+      const c = onlyInspect(run, 'container', id);
+      requireIdentity(c.Id === id && c.Name === '/' + name && c.Image === imageId &&
+        labelsMatch(c.Config.Labels, db.instance) && c.Config.Labels[label] === nonce &&
+        c.HostConfig.NetworkMode === network && c.Mounts.every(mount => mount.Type === 'tmpfs' && mount.Destination === '/tmp'),
+        'image-test container identity mismatch');
+      return c;
+    }
+    function checkTarget() {
+      const c = ownContainer();
+      const live = inspectLive(run, [c]);
+      requireIdentity(live.container === db.container && live.instance === db.instance, 'database replaced during image test');
+      return c;
+    }
+    try {
+      checkTarget();
+      if (args.length) {
+        // No interactive password can be supplied. This invocation checks pre-connection target rejection.
+        run(['container', 'start', '--interactive', id], {}, 'wrong-target\n', true);
+      } else run(['container', 'start', id]);
+      await assertions(id, port, checkTarget);
+    } finally {
+      const c = checkTarget();
+      if (c.State.Running) run(['container', 'stop', '--time', '10', id]);
+      checkTarget();
+      run(['container', 'rm', id]);
+    }
+  }
+
+  async function http(id, port) {
+    const binding = run(['container', 'port', id, port + '/tcp']);
+    requireIdentity(/^127\.0\.0\.1:\d+$/.test(binding), 'image test did not get an isolated port');
+    const request = (path, headers) => fetch('http://' + binding + path, {
+      headers, redirect: 'manual', signal: AbortSignal.timeout(3000),
+    });
+    for (let attempt = 0; attempt < 30; attempt++) {
+      try { if ((await request('/health')).status === 200) return request; } catch { /* Wait for startup. */ }
+      await delay(500);
+    }
+    throw new Error('Image did not become live');
+  }
+
+  await withContainer(config, async (id, port, checkTarget) => {
+    const request = await http(id, port);
+    check((await request('/health')).status === 200, 'dynamic PORT');
+    check((await request('/health/ready')).status === 200, 'read-only database readiness');
+    for (const lang of ['en', 'tr']) check((await request('/api/profile?lang=' + lang)).status === 200, 'public profile ' + lang);
+    const admin = await request('/api/admin/dashboard');
+    check(admin.status === 401 && /no-store/.test(admin.headers.get('cache-control') ?? ''), 'private API unauthorized and uncached');
+    check((await request('/health')).headers.get('x-content-type-options') === 'nosniff', 'nosniff');
+    check((await request('/api/profile', { Origin: allowedOrigin })).headers.get('access-control-allow-origin') === allowedOrigin, 'exact CORS');
+    check(!(await request('/api/profile', { Origin: 'http://localhost:3000' })).headers.has('access-control-allow-origin'), 'development CORS denied');
+    check((await request('/openapi/v1.json')).status === 404, 'development OpenAPI excluded');
+    check(run(['exec', id, 'id', '-u']) !== '0', 'non-root image');
+    run(['exec', id, 'sh', '-c', 'test ! -d /usr/share/dotnet/sdk && test ! -f /app/appsettings.Development.json']);
+    check(true, 'SDK and development settings excluded');
+    checkTarget();
+    run(['container', 'stop', '--time', '10', id]);
+    check(checkTarget().State.ExitCode === 0, 'graceful SIGTERM');
+  });
+  const { PORT, ...fallback } = config;
+  await withContainer(fallback, async (id, port) => check((await (await http(id, port))('/health')).status === 200, 'fallback port'));
+  const unavailable = 'Host=127.0.0.1;Port=1;Database=unavailable;Username=unavailable;Timeout=1;Command Timeout=1';
+  for (const [key, value, message] of [
+    ['PORT', 'not-a-port', 'PORT must be an integer'],
+    ['ConnectionStrings__DefaultConnection', '', 'Set ConnectionStrings__DefaultConnection'],
+    ['AdminGateway__Key', '', 'Production requires AdminGateway__Key'],
+    ['AllowedOrigins__0', 'http://localhost:3000', 'Production requires explicit'],
+  ]) {
+    await withContainer({ ...config, ConnectionStrings__DefaultConnection: unavailable, [key]: value }, async (id, _, checkTarget) => {
+      for (let attempt = 0; checkTarget().State.Running && attempt < 30; attempt++) await delay(200);
+      const state = checkTarget().State;
+      check(!state.Running && state.ExitCode !== 0 && run(['logs', id]).includes(message), 'reject invalid ' + key);
+    });
+  }
+  const badDbConfig = { ...config, ConnectionStrings__DefaultConnection: unavailable };
+  await withContainer(badDbConfig, async (id, port) => {
+    const request = await http(id, port);
+    check((await request('/health')).status === 200, 'unavailable DB does not affect liveness');
+    const ready = await request('/health/ready');
+    const body = await ready.text();
+    check(ready.status === 503 && body.includes('unavailable') && !/Host=|Username=/.test(body), 'sanitized readiness 503');
+  });
+  await withContainer(badDbConfig, async (id, _, checkTarget) => {
+    check(checkTarget().State.ExitCode !== 0 && run(['logs', id]).includes('Database confirmation did not match'),
+      'wrong provisioning target rejected without reaching PostgreSQL');
+  }, ['--provision-admin']);
+  console.log('Production image assertions: ' + count + ' passed');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

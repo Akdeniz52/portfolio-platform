@@ -5,9 +5,20 @@ import {readFile,writeFile,unlink,mkdir} from 'node:fs/promises';
 import {createWriteStream} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
+import { requireFaultPort } from '../deploy/rehearsal/guard.mjs';
 import {JSDOM} from '../frontend/node_modules/jsdom/lib/api.js';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const local=path.join(root,'.local/cache-failure');
+const stack = testHttp();
+const rehearsalEnv = stack.faultFrontendEnv();
+requireFaultPort();
+const workspace = path.join(root, '.local/phase6c-frontend');
+for (const file of ['.env', '.env.local', '.env.production', '.env.production.local']) {
+  await readFile(path.join(workspace, file)).then(
+    () => { throw new Error('Fault-injection build directory must not contain environment files'); },
+    error => { if (error.code !== 'ENOENT') throw error; });
+}
+const local=path.join(root,'.local/phase6c-cache-failure');
 await mkdir(local,{recursive:true});
 const flag=path.join(local,'armed');
 const preload=path.join(local,'inject.cjs');
@@ -27,11 +38,20 @@ Module.prototype._compile=function(source,filename){
 };`);
 await unlink(flag).catch(e=>{if(e.code!=='ENOENT')throw e;});
 await unlink(path.join(local,'hook-observed')).catch(e=>{if(e.code!=='ENOENT')throw e;});
-const envText=await readFile(path.join(root,'.env'),'utf8');
-const key=envText.match(/^ADMIN_GATEWAY_KEY=(.+)$/m)?.[1].trim();
-assert.ok(key?.length>=64);
-const origin='http://localhost:3002';
-const server=spawn(process.execPath,['--require',preload,'node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3002'],{cwd:path.join(root,'frontend'),env:{...process.env,ADMIN_APP_ORIGIN:origin,API_INTERNAL_BASE_URL:'http://localhost:5080',ADMIN_GATEWAY_KEY:key,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe'],windowsHide:true});
+const origin = 'http://127.0.0.1:55302';
+const server = spawn(process.execPath, ['--require', preload, 'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '55302'], {
+  cwd: workspace, env: { ...rehearsalEnv, SystemRoot: process.env.SystemRoot, ADMIN_APP_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1' },
+  stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+});
+let startupError;
+server.on('error', error => { startupError = error; });
+async function fetch(address, options = {}) {
+  if (startupError || !server.pid || server.exitCode !== null) throw new Error('Fault-injection process is unavailable');
+  if (new URL(address).origin !== origin) throw new Error('Unsafe fault-injection request');
+  if (options.method && options.method !== 'GET') stack.recheck();
+  requireFaultPort(server.pid);
+  return globalThis.fetch(address, { ...options, redirect: 'manual', signal: AbortSignal.timeout(30000) });
+}
 const log=createWriteStream(path.join(local,'server.log'));
 server.stdout.pipe(log);server.stderr.pipe(log);
 let cookie='',entry,version,count=0;
@@ -41,8 +61,7 @@ async function admin(resource,method='GET',data){const result=await request(reso
 async function publicText(lang){const dom=new JSDOM(await (await fetch(origin+'/'+lang+'/projects/'+entry.data.slug)).text());dom.window.document.querySelectorAll('script').forEach(node=>node.remove());return dom.window.document.body.textContent;}
 try{
  for(let attempt=0;;attempt++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}if(attempt>=60)throw Error('Production server did not start');await new Promise(r=>setTimeout(r,500));}
- const fixture=JSON.parse((await readFile(path.join(root,'.local/phase4-test-admin.json'),'utf8')).replace(/^\uFEFF/,''));
- assert.match(fixture.email,/^phase4-[a-f0-9]{32}@example\.invalid$/);
+ const fixture = await rehearsalAdmin();
  const login=await request('session','POST',fixture);assert.equal(login.response.status,200);cookie=login.response.headers.get('set-cookie').split(';')[0];
  const category=(await admin('project-categories')).items.find(x=>x.data.isPublished);assert.ok(category);
  const slug='phase-five-cache-fault-'+Date.now();

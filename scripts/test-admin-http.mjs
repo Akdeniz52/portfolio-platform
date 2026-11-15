@@ -1,10 +1,11 @@
+import { testHttp, rehearsalAdmin } from './rehearsal-http.mjs';
 // Local-only real BFF checks. The ignored fixture is provisioned explicitly by the CLI.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-const origin='http://localhost:3000';
-const credentials=JSON.parse((await readFile(new URL('../.local/phase4-test-admin.json',import.meta.url),'utf8')).replace(/^\uFEFF/,''));
+const { api, frontend, fetch, adminOrigin } = testHttp();
+const origin = frontend;
+const credentials = await rehearsalAdmin();
 let cookie='';let count=0;
-async function call(path,method='GET',body,foreign=false){return fetch(origin+'/api/admin/'+path,{method,redirect:'manual',headers:{Origin:foreign?'https://foreign.invalid':origin,'Content-Type':'application/json','X-Admin-Request':'1',...(cookie?{Cookie:cookie}:{})},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});}
+async function call(path,method='GET',body,foreign=false){return fetch(origin+'/api/admin/'+path,{method,redirect:'manual',headers:{Origin:foreign?'https://foreign.invalid':adminOrigin,'Content-Type':'application/json','X-Admin-Request':'1',...(cookie?{Cookie:cookie}:{})},...(method==='GET'?{}:{body:JSON.stringify(body??{})})});}
 function check(value,message){assert.ok(value,message);count++;}
 check((await call('dashboard')).status===401,'Anonymous dashboard denied');
 check((await call('refresh','POST')).status===401,'Anonymous refresh denied');
@@ -16,7 +17,7 @@ const stats=await call('dashboard');check(stats.status===200,'Authenticated dash
 check((await call('refresh','POST',{},true)).status===403,'Authenticated cross-origin mutation blocked');
 check((await call('refresh','POST')).status===200,'Authenticated refresh');
 check((await call('contact-messages')).status===200,'Private inbox authorized');
-check((await fetch('http://localhost:5080/api/admin/contact-messages')).status===401,'Direct API bypass denied');
+check((await fetch(api+'/api/admin/contact-messages')).status===401,'Direct API bypass denied');
 check((await call('session','DELETE')).status===200,'Logout');
 check((await call('dashboard')).status===401,'Revoked cookie replay denied');
 console.log(`${count}/${count} real local BFF checks passed; no credentials or response bodies logged.`);

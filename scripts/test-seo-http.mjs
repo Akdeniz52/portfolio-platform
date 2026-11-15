@@ -1,7 +1,9 @@
+import { testHttp } from './rehearsal-http.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {JSDOM} from '../frontend/node_modules/jsdom/lib/api.js';
-const origin='http://localhost:3001';
+const { api, frontend, fetch } = testHttp();
+const origin = frontend;
 // Test-only SITE_URL; no request is made to this reserved domain.
 const site='https://portfolio.example.invalid';
 for(const lang of ['en','tr']) for(const suffix of ['', '/projects', '/projects/recomind', '/projects/blog-application', '/projects?page=2&category=web']) {
@@ -25,7 +27,7 @@ test('sitemap matches real published API data and robots protects internal route
   const xml=await response.text();const doc=new JSDOM(xml,{contentType:'text/xml'}).window.document;
   const urls=[...doc.querySelectorAll('loc')].map(n=>n.textContent);
   const expected=[];
-  for(const lang of ['en','tr']){expected.push(site+'/'+lang,site+'/'+lang+'/projects');const data=await fetch('http://localhost:5080/api/projects?lang='+lang+'&pageSize=50').then(r=>r.json());expected.push(...data.items.map(p=>site+'/'+lang+'/projects/'+p.slug));}
+  for(const lang of ['en','tr']){expected.push(site+'/'+lang,site+'/'+lang+'/projects');const data=await fetch(api+'/api/projects?lang='+lang+'&pageSize=50').then(r=>r.json());expected.push(...data.items.map(p=>site+'/'+lang+'/projects/'+p.slug));}
   assert.deepEqual(urls.sort(),expected.sort());
   const robots=await fetch(origin+'/robots.txt').then(r=>r.text());
   for(const path of ['/en/admin','/tr/admin','/diagnostics','/api/'])assert.ok(robots.includes('Disallow: '+path));

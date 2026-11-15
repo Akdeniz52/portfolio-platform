@@ -1,8 +1,9 @@
+import { testHttp } from './rehearsal-http.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from '../frontend/node_modules/jsdom/lib/api.js';
-const origin = process.env.TEST_FRONTEND_URL ?? 'http://localhost:3001';
-const api = process.env.TEST_API_URL ?? 'http://localhost:5080';
+const { api, frontend, fetch } = testHttp();
+const origin = frontend;
 async function page(path) {
   const response = await fetch(origin + path, { signal: AbortSignal.timeout(30000) });
   return { response, document: new JSDOM(await response.text()).window.document };

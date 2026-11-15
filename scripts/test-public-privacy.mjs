@@ -1,3 +1,4 @@
+import { testHttp } from './rehearsal-http.mjs';
 // Local-only privacy verification. Never print matched values or response bodies.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -5,8 +6,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { JSDOM } from '../frontend/node_modules/jsdom/lib/api.js';
 const root = path.resolve(import.meta.dirname, '..');
-const origin = process.env.TEST_FRONTEND_URL ?? 'http://localhost:3001';
-const api = process.env.TEST_API_URL ?? 'http://localhost:5080';
+const { api, frontend, fetch } = testHttp();
+const origin = frontend;
 for (const address of [origin, api]) assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname), 'Only local verification is allowed.');
 function decode(buffer) {
   return buffer.toString(buffer[0] === 0xff && buffer[1] === 0xfe ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '').trim();

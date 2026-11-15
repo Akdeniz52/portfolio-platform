@@ -1,9 +1,9 @@
+import { testHttp } from './rehearsal-http.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const api = process.env.TEST_API_URL ?? 'http://localhost:5080';
-const frontend = process.env.TEST_FRONTEND_URL ?? 'http://localhost:3000';
-const databaseReady = process.env.EXPECT_DATABASE_DOWN !== '1';
+const { api, frontend, fetch } = testHttp();
+const databaseReady = true;
 const request = (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
 
 test('API liveness is independent of PostgreSQL', async () => {
@@ -20,17 +20,16 @@ test('database readiness reports the actual connection state', async () => {
 });
 
 test('CORS allows configured origin and rejects an unknown origin', async () => {
-  const allowed = await request(`${api}/health`, { headers: { Origin: frontend } });
-  assert.equal(allowed.headers.get('access-control-allow-origin'), frontend);
+  const allowed = await request(`${api}/health`, { headers: { Origin: 'https://portfolio.example.invalid' } });
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'https://portfolio.example.invalid');
   const denied = await request(`${api}/health`, { headers: { Origin: 'https://untrusted.invalid' } });
   assert.equal(denied.headers.get('access-control-allow-origin'), null);
   assert.equal(allowed.headers.get('access-control-allow-credentials'), null);
 });
 
-test('development OpenAPI describes the real liveness endpoint', async () => {
+test('production excludes development OpenAPI', async () => {
   const response = await request(`${api}/openapi/v1.json`);
-  assert.equal(response.status, 200);
-  assert.ok((await response.json()).paths['/health']);
+  assert.equal(response.status, 404);
 });
 
 test('Next.js renders the diagnostic page', async () => {
