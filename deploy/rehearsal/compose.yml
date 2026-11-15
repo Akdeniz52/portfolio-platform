@@ -1,0 +1,37 @@
+name: portfolio-6c-rehearsal
+services:
+  postgres:
+    image: postgres:17-bookworm
+    container_name: portfolio-6c-rehearsal-postgres
+    labels:
+      portfolio.rehearsal: phase-6c-01a
+      portfolio.disposable: 'true'
+      portfolio.rehearsal.instance: ${REHEARSAL_INSTANCE:?Use the rehearsal guard}
+    environment:
+      POSTGRES_DB: portfolio_6c_disposable
+      POSTGRES_USER: rehearsal_user
+      POSTGRES_PASSWORD: ${REHEARSAL_POSTGRES_PASSWORD:?Set a fresh rehearsal-only password}
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - rehearsal_data:/var/lib/postgresql/data
+    networks: [rehearsal]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'rehearsal_user', '-d', 'portfolio_6c_disposable']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  rehearsal_data:
+    name: portfolio-6c-rehearsal-data
+    labels:
+      portfolio.rehearsal: phase-6c-01a
+      portfolio.disposable: 'true'
+      portfolio.rehearsal.instance: ${REHEARSAL_INSTANCE:?Use the rehearsal guard}
+networks:
+  rehearsal:
+    name: portfolio-6c-rehearsal-network
+    labels:
+      portfolio.rehearsal: phase-6c-01a
+      portfolio.disposable: 'true'
+      portfolio.rehearsal.instance: ${REHEARSAL_INSTANCE:?Use the rehearsal guard}
