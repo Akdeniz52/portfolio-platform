@@ -66,6 +66,7 @@ test('real test entry points reject bad targets before executing any Docker comm
   for (const project of ['', 'abdullah-portfolio']) {
     for (const args of [['scripts/test-admin-outage.mjs'], ['scripts/test-admin-http.mjs'],
       ['deploy/rehearsal/guard.mjs', 'backend-tests'], ['deploy/rehearsal/guard.mjs', 'image-tests'],
+      ['deploy/rehearsal/guard.mjs', 'frontend-tests'],
       ['deploy/rehearsal/guard.mjs', 'cleanup-admin']]) {
       const result = spawnSync(process.execPath, args, { encoding: 'utf8',
         env: { ...process.env, REHEARSAL_PROJECT: project, REHEARSAL_DOCKER: 'must-not-be-executed' } });

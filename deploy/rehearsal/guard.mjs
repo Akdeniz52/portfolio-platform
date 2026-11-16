@@ -284,8 +284,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -301,7 +301,10 @@ async function main() {
       const { rehearseDatabase } = await import('./database-recovery.mjs');
       await rehearseDatabase(run, () => inspectLive(run));
     }
-    else await runImageTests(run);
+    else if (action === 'frontend-tests') {
+      const { rehearseFrontend } = await import('./frontend-rehearsal.mjs');
+      await rehearseFrontend((key, online) => runImageTests(run, { key, online }));
+    } else await runImageTests(run);
   } finally {
     closeSync(handle);
     unlinkSync(lock);
@@ -508,7 +511,7 @@ async function cleanupTestAdmin(run) {
   requireIdentity(response.status === 401, 'removed fixture credentials should return 401');
 }
 
-async function runImageTests(run) {
+async function runImageTests(run, frontend) {
   const db = inspectLive(run);
   const imageTag = testServices.api.image;
   const imageId = run(['image', 'inspect', imageTag, '--format', '{{.Id}}']);
@@ -532,7 +535,7 @@ async function runImageTests(run) {
   const config = {
     ConnectionStrings__DefaultConnection: 'Host=' + manifest.container + ';Port=5432;Database=' + manifest.database +
       ';Username=rehearsal_runtime;Password=' + password + ';Timeout=3;Command Timeout=2;Cancellation Timeout=500',
-    AdminGateway__Key: randomBytes(32).toString('hex'),
+    AdminGateway__Key: frontend?.key ?? randomBytes(32).toString('hex'),
     AllowedOrigins__0: allowedOrigin,
     PORT: '8097',
   };
@@ -564,7 +567,7 @@ async function runImageTests(run) {
     const network = manifest.network;
     const port = settings.PORT === undefined ? 8080 : 8097;
     const id = run(['container', 'create', '--pull', 'never', '--name', name, '--network', network,
-      ...labelArgs, '--read-only', '--tmpfs', '/tmp', '-p', '127.0.0.1::' + port,
+      ...labelArgs, '--read-only', '--tmpfs', '/tmp', '-p', '127.0.0.1:' + (frontend ? testServices.api.port : '') + ':' + port,
       ...Object.keys(settings).flatMap(key => ['-e', key]), ...(args.length ? ['-i'] : []), imageId, ...args], settings);
     function ownContainer() {
       requireIdentity(isId(id), 'invalid image-test container ID');
@@ -608,6 +611,27 @@ async function runImageTests(run) {
       await delay(500);
     }
     throw new Error('Image did not become live');
+  }
+
+  if (frontend) {
+    inspectLive(run);
+    sql(run, db.container, `BEGIN;
+      INSERT INTO "ProjectCategories" ("Id","Slug","NameEn","NameTr","IsPublished","SortOrder")
+        VALUES ('11111111-2222-4333-8444-555555555555','rehearsal','Rehearsal','Prova',true,0);
+      INSERT INTO "Projects" ("Id","Slug","Title","SummaryEn","SummaryTr","DescriptionEn","DescriptionTr","IsFeatured","CategoryId","IsPublished","SortOrder")
+        VALUES ('22222222-3333-4444-8555-666666666666','rehearsal-project','Synthetic Rehearsal Project',
+        'Synthetic project summary','Sentetik proje ozeti','Synthetic project description','Sentetik proje aciklamasi',
+        true,'11111111-2222-4333-8444-555555555555',true,0);
+      COMMIT;`);
+    requireIdentity(!portOccupied(tcpSnapshot(), testServices.api.port), 'frontend rehearsal API port occupied');
+    await withContainer(config, async (id, port, checkTarget) => {
+      const request = await http(id, port);
+      requireIdentity((await request('/health/ready')).status === 200, 'isolated API is not ready');
+      checkTarget();
+      await frontend.online();
+    });
+    requireIdentity(!portOccupied(tcpSnapshot(), testServices.api.port), 'frontend rehearsal API port still in use');
+    return;
   }
 
   await withContainer(config, async (id, port, checkTarget, ownContainer) => {

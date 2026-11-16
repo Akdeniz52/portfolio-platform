@@ -167,3 +167,32 @@ The test runs migration setup, probes healthy and invalid production runtime
 configurations and pauses only the verified disposable PostgreSQL container to
 exercise real readiness loss. The published HTTP ports are bound to loopback.
 See [verified results and scope](../../docs/PHASE_6C_03_VERIFICATION.md).
+
+## Phase 6C-04A production frontend
+
+Use a reviewed Phase 6C-02 migration SQL artifact, a local production API image
+and a fresh rehearsal cluster. The HTTP checks need the ignored local privacy
+baseline used by scripts/test-public-privacy.mjs.
+
+    docker build --file backend/Dockerfile.production --tag portfolio-api:phase6c backend
+    $env:REHEARSAL_PROJECT = 'portfolio-6c-rehearsal'
+    node deploy/rehearsal/guard.mjs start
+    node deploy/rehearsal/guard.mjs frontend-tests
+    node deploy/rehearsal/guard.mjs cleanup
+    node deploy/rehearsal/guard.mjs preflight
+
+The harness copies current tracked and nonignored untracked frontend source and
+installed dependencies to a fresh .local/phase6c04a-* directory. It omits env
+files and does not use the development .next. It checks that port 55080 refuses
+connections before and after building. The harness checks the first request
+after the API starts using the prior cache. It then restores a pristine copy
+of the same build for the healthy API scenario. The API at 127.0.0.1:55080 reads
+independently verified synthetic PostgreSQL data. The temporary Next.js
+process owns loopback port 55300 and the harness stops only that process.
+
+The canonical origin is a reserved HTTPS name used for metadata and admin
+configuration. Tests use HTTP on loopback. Public API origin is compiled into the
+client bundle for this local build. The deployment preflight separately checks
+the five required variables using reserved HTTPS origins and rejects a local
+API origin. Ignored .local logs contain the actual evidence. The temporary
+source, dependency and build snapshot is discarded at the end.
