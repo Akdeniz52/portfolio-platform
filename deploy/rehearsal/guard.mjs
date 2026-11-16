@@ -277,8 +277,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -290,6 +290,10 @@ async function main() {
     else if (action === 'cleanup') cleanup(run);
     else if (action === 'backend-tests') runBackendTests(run);
     else if (action === 'cleanup-admin') await cleanupTestAdmin(run);
+    else if (action === 'database-recovery') {
+      const { rehearseDatabase } = await import('./database-recovery.mjs');
+      await rehearseDatabase(run, () => inspectLive(run));
+    }
     else await runImageTests(run);
   } finally {
     closeSync(handle);

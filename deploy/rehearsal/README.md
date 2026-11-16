@@ -110,3 +110,40 @@ and are outside the rehearsal test flow. The PostgreSQL cleanup command from
 frontend are introduced, remove those containers using their own verified
 lifecycle before PostgreSQL cleanup. Follow the staged phase plan for building,
 migrating and provisioning the rehearsal stack.
+
+## Phase 6C-02 database recovery
+
+From the repository root, build the Release API and generate the migration script
+using the pinned EF tool, as described in DEPLOYMENT_GUIDE.md section 6.2. Use
+`.local/phase6c02-migrations.sql` as the output path. The recovery command checks
+the SHA-256 of the reviewed SQL. Changes to migrations or generated SQL require
+reviewing the new artifact and updating that check with evidence.
+
+    $env:REHEARSAL_PROJECT = 'portfolio-6c-rehearsal'
+    node deploy/rehearsal/guard.mjs start
+    node deploy/rehearsal/guard.mjs database-recovery
+    node deploy/rehearsal/guard.mjs cleanup
+    node deploy/rehearsal/guard.mjs preflight
+
+The recovery command requires an empty source database and applies the idempotent
+SQL twice under a dedicated schema migration role. A separate runtime role gets
+application CRUD privileges. Both roles use temporary generated passwords sent
+through stdin. An explicit PostgreSQL socket and verified container ID bind all
+queries to the disposable server. The restore target is a separate database in
+that same isolated PostgreSQL container, initialized from template0 only after
+absence is verified. Its own marker includes the instance and cluster identity.
+The backup remains inside the disposable container and cleanup removes it.
+
+The runtime role cannot change schema, read migration history, modify the marker,
+call pg_control_system, or connect to the unrelated postgres database. Database
+comments remain publicly readable PostgreSQL catalog metadata. The disposable
+marker is nonsecret and its integrity is protected by database ownership.
+
+Custom-format pg_dump and pg_restore --single-transaction --no-owner
+--no-privileges exercise the tool format used in the manual Neon workflow.
+Restore ownership and grants must be assigned explicitly by the owner on a real
+target. This rehearsal uses local sockets and superuser bootstrap capabilities.
+Neon direct endpoint TLS, available role privileges, provider recovery retention,
+network interruptions and service latency require owner verification. The
+restored target here is a separate database on the same server, so cross-server
+extensions, versions and role mapping remain future deployment checks.
