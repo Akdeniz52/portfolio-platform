@@ -15,6 +15,11 @@ using Portfolio.Infrastructure.Authentication;
 var seedRequested = args.Contains("--seed", StringComparer.Ordinal);
 var provisionRequested = args.Contains("--provision-admin", StringComparer.Ordinal);
 var builder = WebApplication.CreateBuilder(args.Where(arg => arg is not ("--seed" or "--provision-admin")).ToArray());
+if (builder.Configuration.GetValue<bool>("FORWARDEDHEADERS_ENABLED"))
+    throw new InvalidOperationException("Automatic forwarded-header trust is not supported; configure ForwardedProxy explicitly.");
+var forwardedProxy = ForwardedProxyConfiguration.Create(
+    builder.Configuration.GetSection("ForwardedProxy:KnownProxies").Get<string[]>() ?? [],
+    builder.Configuration.GetSection("ForwardedProxy:AllowedHosts").Get<string[]>() ?? []);
 
 var portValue = Environment.GetEnvironmentVariable("PORT");
 if (portValue is not null)
@@ -106,6 +111,7 @@ if (seedRequested)
     await scope.ServiceProvider.GetRequiredService<PortfolioSeeder>().SeedAsync(CancellationToken.None);
     return;
 }
+if (forwardedProxy is not null) app.UseForwardedHeaders(forwardedProxy);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();

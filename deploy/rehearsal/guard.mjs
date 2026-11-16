@@ -284,8 +284,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -300,6 +300,10 @@ async function main() {
     else if (action === 'database-recovery') {
       const { rehearseDatabase } = await import('./database-recovery.mjs');
       await rehearseDatabase(run, () => inspectLive(run));
+    }
+    else if (action === 'https-tests') {
+      const { rehearseHttps } = await import('./https-rehearsal.mjs');
+      await rehearseHttps(run, peers => inspectLive(run, peers), (id, statement) => sql(run, id, statement));
     }
     else if (action === 'frontend-tests') {
       const { rehearseFrontend } = await import('./frontend-rehearsal.mjs');

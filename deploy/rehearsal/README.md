@@ -196,3 +196,51 @@ client bundle for this local build. The deployment preflight separately checks
 the five required variables using reserved HTTPS origins and rejects a local
 API origin. Ignored .local logs contain the actual evidence. The temporary
 source, dependency and build snapshot is discarded at the end.
+
+## Phase 6C-04B local HTTPS
+
+Prerequisites: fresh guarded PostgreSQL, the reviewed migration SQL, the current
+production API image (`portfolio-api:phase6c`), and the existing local frontend
+image (`abdullah-portfolio-frontend:latest`). The latter supplies Linux Node and
+dependencies only: the harness checks its package-lock and Next version, copies
+current worktree sources into a separate container directory, then runs the real
+`next build` and `next start` with production settings. No development container
+or mounted development files are used. Git OpenSSL is used locally; alternatively
+set `REHEARSAL_OPENSSL` to an installed OpenSSL executable.
+
+    $env:REHEARSAL_PROJECT = 'portfolio-6c-rehearsal'
+    node deploy/rehearsal/guard.mjs start
+    node deploy/rehearsal/guard.mjs https-tests
+    node deploy/rehearsal/guard.mjs verify
+    node deploy/rehearsal/guard.mjs cleanup
+    node deploy/rehearsal/guard.mjs preflight
+
+| Temporary service | Exposure |
+| --- | --- |
+| `portfolio-6c-rehearsal-https-proxy` | 127.0.0.1:55443 and 127.0.0.1:55444, TLS only |
+| `portfolio-6c-rehearsal-https-frontend` | Private rehearsal bridge, HTTP 3000 |
+| `portfolio-6c-rehearsal-https-api` | Private rehearsal bridge, HTTP 8080 |
+
+The frontend origin is `https://portfolio.example.invalid:55443`, API origin is
+`https://api.example.invalid:55444`. Only test clients map these reserved names to
+loopback and trust the temporary CA. No hosts-file, firewall, system CA or browser
+security changes are required. Next uses the verified internal API address for
+server calls; the public browser API setting uses HTTPS. This split is a local
+rehearsal configuration, not an exemption from the hosted deployment validator.
+
+The proxy has fixed upstreams, rejects unexpected Host/absolute-form requests,
+and replaces incoming forwarding metadata with its observed peer and HTTPS host.
+API trust is restricted to the inspected proxy container IP and API hostname;
+all other sources remain untrusted. IP stability is checked against Docker's
+network endpoint. No provider IP ranges are assumed.
+
+Each peer has the existing project/instance/disposable labels plus a fresh
+`portfolio.rehearsal.https` nonce. Creation IDs, immutable image IDs, exact
+commands/env/labels, network attachments, mounts and loopback bindings are
+rechecked together with the PostgreSQL marker before lifecycle operations.
+The runner removes only those verified peers, then deletes its controlled
+`.local/phase6c04b-*` source/certificate directory. Guarded PostgreSQL cleanup
+is separate. Identity mismatch deliberately leaves resources for inspection:
+do not use global cleanup or delete by name. Retained private logs are ignored.
+
+See [actual results and limitations](../../docs/PHASE_6C_04B_VERIFICATION.md).
