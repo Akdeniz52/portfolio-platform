@@ -244,3 +244,16 @@ is separate. Identity mismatch deliberately leaves resources for inspection:
 do not use global cleanup or delete by name. Retained private logs are ignored.
 
 See [actual results and limitations](../../docs/PHASE_6C_04B_VERIFICATION.md).
+
+## Phase 6C-05A HTTPS authentication
+
+Use the same prerequisites and a fresh guarded PostgreSQL cluster. Run
+`node deploy/rehearsal/guard.mjs https-auth-tests` in place of `https-tests`.
+This adds the real production administrator provisioner, TLS-verified login
+and the existing frontend dependency's in-memory cookie jar. The test checks
+the session hash and expiration in PostgreSQL, exercises the BFF's CSRF
+contract, logs out through the BFF and removes only the verified fixture
+administrator. Fixture credentials and private SQL values travel through
+stdin. Follow with guarded `verify`, `cleanup` and `preflight`.
+
+See [results and exact scope](../../docs/PHASE_6C_05A_VERIFICATION.md).

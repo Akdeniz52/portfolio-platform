@@ -31,10 +31,11 @@ export function assertPublicResponse(text, secrets) {
   assert.ok(!/portfolio-6c-rehearsal|http:\/\/172\./i.test(normalized),'Internal service address exposed');
 }
 
-export async function rehearseHttps(run, inspect, sql) {
+export async function rehearseHttps(run, inspect, sql, auth) {
   assertHttpsPortsAvailable(tcp());
   const db = inspect();
-  const workspace = mkdtempSync(join(root,'.local','phase6c04b-'));
+  const phase = auth ? 'phase6c05a' : 'phase6c04b';
+  const workspace = mkdtempSync(join(root,'.local',phase+'-'));
   const nonce = randomBytes(32).toString('hex');
   const key = randomBytes(32).toString('hex');
   const peers = [];
@@ -255,6 +256,20 @@ export async function rehearseHttps(run, inspect, sql) {
       const logs=run(['logs',backend.id]);assert.ok(logs.includes('http://'+backend.name+':8080/health?untrusted-direct'));
       assert.ok(!logs.includes('https://'+endpoints.api.host+'/health?untrusted-direct'));
     });
+    if (auth) {
+      const query = statement => {
+        verify();
+        return sql(db.container, statement);
+      };
+      const provision = (email, password) => {
+        verify();
+        const target = 'tcp://' + manifest.container + ':5432/' + manifest.database;
+        const result = run(['exec','-i',backend.id,'dotnet','Portfolio.Api.dll','--provision-admin'], {},
+          [target,email,password,''].join('\n'));
+        assert.ok(result.includes('Administrator provisioned.'), 'Production administrator provisioner did not confirm success');
+      };
+      await auth({https, site, api, query, provision, secrets, safe});
+    }
     await check('static client bundles and RSC omit secrets and internal origins',async()=>{
       verify();
       const scanned=run(['exec','-i',front.id,'node','-e',
@@ -268,22 +283,22 @@ export async function rehearseHttps(run, inspect, sql) {
       verify();for(const {port} of Object.values(endpoints)) {const rows=portListeners(tcp(),port);assert.ok(rows.length);assert.ok(rows.every(row=>row[1]==='127.0.0.1:'+port));}
       for(const peer of [front,backend]) assert.deepEqual(inspectOne(peer.id).HostConfig.PortBindings,{});
     });
-    await check('recovery contact fixture unchanged and no administrator created',()=>assert.equal(contentIdentity(),initialContentIdentity));
-    console.log(count+'/'+count+' real HTTPS checks passed');
+    await check('recovery contact fixture and administrator count match baseline',()=>assert.equal(contentIdentity(),initialContentIdentity));
+    console.log(count+'/'+count+' real HTTPS transport and public checks passed');
   } finally {
     // A failed identity check prevents cleanup. Never delete unknown or replaced resources.
     verify();
     for (const peer of [...peers].reverse()) {
       verify();
       const logs=run(['logs',peer.id]);
-      writeFileSync(join(root,'.local','phase6c04b-'+peer.name.split('-').at(-1)+'.log'),secrets.reduce((text,secret)=>text.replaceAll(secret,'[REDACTED]'),logs));
+      writeFileSync(join(root,'.local',phase+'-'+peer.name.split('-').at(-1)+'.log'),secrets.reduce((text,secret)=>text.replaceAll(secret,'[REDACTED]'),logs));
       if (inspectOne(peer.id).State.Running) { verify(); run(['container','stop','--time','10',peer.id]); }
       verify();run(['container','rm',peer.id]);peers.splice(peers.indexOf(peer),1);
     }
     verify();assertHttpsPortsAvailable(tcp());
     for(const [file,before] of sourceHashes) assert.equal(hash(join(root,file)),before,'Original frontend source changed');
     assert.equal(existsSync(buildId)?hash(buildId):null,buildHash);
-    const owned=realpathSync(workspace);assert.equal(dirname(owned),realpathSync(join(root,'.local')));assert.ok(basename(owned).startsWith('phase6c04b-'));
+    const owned=realpathSync(workspace);assert.equal(dirname(owned),realpathSync(join(root,'.local')));assert.ok(basename(owned).startsWith(phase+'-'));
     rmSync(owned,{recursive:true});console.log('Verified HTTPS peers and temporary keys removed; frontend worktree unchanged');
   }
 }

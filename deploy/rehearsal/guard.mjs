@@ -169,10 +169,11 @@ function inspectDocker(run, running, expectedInstance, testContainers = [], paus
   return { container: c.Id, network: n.Id, volume: v.Name, instance, volumeCreated: v.CreatedAt };
 }
 
-function sql(run, id, statement) {
-  return run(['exec', id, 'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'psql',
+function sql(run, id, statement, useStdin = false) {
+  return run(['exec', ...(useStdin ? ['-i'] : []), id, 'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'psql',
     '-XAtw', '-v', 'ON_ERROR_STOP=1', '-h', '/var/run/postgresql', '-p', '5432',
-    '-U', username, '-d', manifest.database, '-c', statement]);
+    '-U', username, '-d', manifest.database, ...(!useStdin ? ['-c', statement] : [])],
+  {}, useStdin ? statement : undefined);
 }
 
 export function verifyDatabaseRecord(output, instance) {
@@ -284,8 +285,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -301,9 +302,10 @@ async function main() {
       const { rehearseDatabase } = await import('./database-recovery.mjs');
       await rehearseDatabase(run, () => inspectLive(run));
     }
-    else if (action === 'https-tests') {
+    else if (action === 'https-tests' || action === 'https-auth-tests') {
       const { rehearseHttps } = await import('./https-rehearsal.mjs');
-      await rehearseHttps(run, peers => inspectLive(run, peers), (id, statement) => sql(run, id, statement));
+      const auth = action === 'https-auth-tests' ? (await import('./https-auth.mjs')).rehearseAuthentication : undefined;
+      await rehearseHttps(run, peers => inspectLive(run, peers), (id, statement) => sql(run, id, statement, Boolean(auth)), auth);
     }
     else if (action === 'frontend-tests') {
       const { rehearseFrontend } = await import('./frontend-rehearsal.mjs');
