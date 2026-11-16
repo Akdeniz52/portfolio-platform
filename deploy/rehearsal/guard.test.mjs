@@ -42,6 +42,17 @@ function records() {
 }
 const verify = entries => verifyDockerRecords(...entries, { running: true });
 test('accepts matching Docker inspection records', () => assert.equal(verify(records()), instance));
+test('paused Docker resource may hide active ports but must retain its configured loopback binding', () => {
+  const evidence = records();
+  const [container] = evidence;
+  container.State.Paused = true;
+  container.NetworkSettings.Ports = {};
+  assert.throws(() => verify(evidence), /pause state/);
+  const paused = () => verifyDockerRecords(...evidence, { running: true, paused: true });
+  assert.equal(paused(), instance);
+  container.HostConfig.PortBindings['5432/tcp'][0].HostIp = '0.0.0.0';
+  assert.throws(paused, /port binding mismatch/);
+});
 for (const [name, mutate] of [
   ['missing container labels', ([c]) => { delete c.Config.Labels; }],
   ['unrelated Compose network', ([,, n]) => { n.Labels['com.docker.compose.project'] = 'abdullah-portfolio'; }],

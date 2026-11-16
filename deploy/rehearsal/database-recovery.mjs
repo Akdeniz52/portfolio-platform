@@ -42,8 +42,9 @@ export async function rehearseDatabase(run, inspect) {
   function query(statement, role) { verify(); return raw(manifest.database, statement, role); }
   const tableCount = "SELECT count(*) FROM pg_tables WHERE schemaname='public';";
   check('fresh source database', () => assertEmpty(query(tableCount)));
+  const runtimePassword = randomBytes(32).toString('hex');
   query(`CREATE ROLE rehearsal_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${randomBytes(32).toString('hex')}';
-    CREATE ROLE rehearsal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${randomBytes(32).toString('hex')}';
+    CREATE ROLE rehearsal_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${runtimePassword}';
     REVOKE ALL ON DATABASE ${manifest.database} FROM PUBLIC;
     REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
     GRANT CONNECT ON DATABASE ${manifest.database} TO rehearsal_migrator, rehearsal_runtime;
@@ -147,4 +148,5 @@ export async function rehearseDatabase(run, inspect) {
   check('no administrators or sessions restored', () => assert.equal(raw(restoreDatabase,'SELECT (SELECT count(*) FROM "AspNetUsers")+(SELECT count(*) FROM "AdminSessions");'), '0'));
   writeFileSync(new URL('../../.local/phase6c02-results.json',import.meta.url),JSON.stringify({tests:results.length,results,history:history.split('\n'),tables:new Set(summary.columns.map(c=>c.table_name)).size,indexes:summary.indexes.length,constraints:summary.constraints.length,sqlSha256:sqlHash},null,2));
   console.log(results.length + '/' + results.length + ' database recovery checks passed');
+  return runtimePassword;
 }

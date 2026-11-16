@@ -97,9 +97,11 @@ Later phase prerequisites for the HTTP suite:
 Test-Backend.ps1 and Test-ProductionImage.ps1 start from the verified
 PostgreSQL-only rehearsal. The backend fixture verifies the cluster marker over
 the actual published connection before creating its random test databases and
-before dropping them. The image suite uses a read-only SQL session for the
-valid scenarios and independently checks its own temporary container before
-stop or removal. Its content assertions require seeded rehearsal data.
+before dropping them. The image suite requires a fresh rehearsal cluster,
+the reviewed Phase 6C-02 migration SQL and the local production image. It
+prepares the schema and restricted runtime role, then inserts a synthetic
+profile. It independently checks its temporary API container before stop or
+removal and verifies PostgreSQL identity before pause and after unpause.
 Cleanup-Phase4TestAdministrator.ps1 now removes only the rehearsal fixture and
 its sessions from the independently verified database.
 
@@ -147,3 +149,21 @@ Neon direct endpoint TLS, available role privileges, provider recovery retention
 network interruptions and service latency require owner verification. The
 restored target here is a separate database on the same server, so cross-server
 extensions, versions and role mapping remain future deployment checks.
+
+## Phase 6C-03 production API image
+
+Build the production image locally from the repository root. Generate the
+reviewed migration SQL as described above. Use a fresh rehearsal cluster.
+
+    docker build --file backend/Dockerfile.production --tag portfolio-api:phase6c backend
+    $env:REHEARSAL_PROJECT = 'portfolio-6c-rehearsal'
+    node deploy/rehearsal/guard.mjs start
+    ./scripts/Test-ProductionImage.ps1
+    node deploy/rehearsal/guard.mjs verify
+    node deploy/rehearsal/guard.mjs cleanup
+    node deploy/rehearsal/guard.mjs preflight
+
+The test runs migration setup, probes healthy and invalid production runtime
+configurations and pauses only the verified disposable PostgreSQL container to
+exercise real readiness loss. The published HTTP ports are bound to loopback.
+See [verified results and scope](../../docs/PHASE_6C_03_VERIFICATION.md).
