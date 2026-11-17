@@ -57,7 +57,7 @@ function dockerClient() {
     const command = args[0] === '--host' ? args.slice(2) : args;
     try {
       if (command[0] === 'logs') {
-        const result = spawnSync(executable, args, { env, encoding: 'utf8', timeout: 30000 });
+        const result = spawnSync(executable, args, { env, encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024 });
         if (result.status !== 0) throw new Error('Unable to read container logs');
         return result.stdout + result.stderr;
       }
@@ -285,8 +285,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -302,9 +302,11 @@ async function main() {
       const { rehearseDatabase } = await import('./database-recovery.mjs');
       await rehearseDatabase(run, () => inspectLive(run));
     }
-    else if (action === 'https-tests' || action === 'https-auth-tests') {
+    else if (['https-tests','https-auth-tests','https-audit-tests'].includes(action)) {
       const { rehearseHttps } = await import('./https-rehearsal.mjs');
-      const auth = action === 'https-auth-tests' ? (await import('./https-auth.mjs')).rehearseAuthentication : undefined;
+      const authenticate = (await import('./https-auth.mjs')).rehearseAuthentication;
+      const audit = action === 'https-audit-tests' ? (await import('./https-audit.mjs')).auditAuthorization : undefined;
+      const auth = action === 'https-tests' ? undefined : context => authenticate({ ...context, audit });
       await rehearseHttps(run, peers => inspectLive(run, peers), (id, statement) => sql(run, id, statement, Boolean(auth)), auth);
     }
     else if (action === 'frontend-tests') {

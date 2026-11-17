@@ -257,3 +257,14 @@ administrator. Fixture credentials and private SQL values travel through
 stdin. Follow with guarded `verify`, `cleanup` and `preflight`.
 
 See [results and exact scope](../../docs/PHASE_6C_05A_VERIFICATION.md).
+
+## Phase 6C-05B-1 authorization and CSRF
+
+With the same fresh-cluster prerequisites, run
+`node deploy/rehearsal/guard.mjs https-audit-tests`.
+The source-derived endpoint matrix adds six authorization states, gateway
+checks, eleven CSRF variants and unpublished-project checks. Each HTTP mutation
+revalidates Docker and PostgreSQL identities. The fixture's role, expiry and
+publication changes are restored before supported application logout and
+fixture removal. Finish with the usual guarded verify/cleanup/preflight.
+See [audit evidence and limits](../../docs/PHASE_6C_05B_1_VERIFICATION.md).

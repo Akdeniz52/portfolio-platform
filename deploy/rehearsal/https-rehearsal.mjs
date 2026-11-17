@@ -268,7 +268,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
           [target,email,password,''].join('\n'));
         assert.ok(result.includes('Administrator provisioned.'), 'Production administrator provisioner did not confirm success');
       };
-      await auth({https, site, api, query, provision, secrets, safe});
+      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify});
     }
     await check('static client bundles and RSC omit secrets and internal origins',async()=>{
       verify();

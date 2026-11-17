@@ -7,7 +7,7 @@ const dashboardPath = '/api/admin/dashboard';
 const cookieName = '__Host-portfolio-admin';
 const eightHours = 8 * 60 * 60 * 1000;
 
-export async function rehearseAuthentication({ https, site, api, query, provision, secrets, safe }) {
+export async function rehearseAuthentication({ https, site, api, query, provision, secrets, safe, audit, gateway, verify }) {
   // Use the existing lockfile's cookie implementation rather than injecting a
   // Cookie header across origins or depending on a new package installation.
   const { Cookie, CookieJar } = createRequire(new URL('../../frontend/package.json', import.meta.url))('tough-cookie');
@@ -19,6 +19,7 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
   let count = 0;
   let tokenHash;
   let userId;
+  let sessionToken;
   const check = async (message, action) => {
     await action();
     count++;
@@ -69,6 +70,7 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
       const cookie = Cookie.parse(result.headers['set-cookie'][0]);
       assert.ok(cookie && /^[a-f0-9]{64}$/i.test(cookie.value), 'Expected an opaque session cookie');
       secrets.push(cookie.value);
+      sessionToken = cookie.value;
       tokenHash = createHash('sha256').update(cookie.value).digest('hex').toUpperCase();
       const storedCookie = await jar.setCookie(result.headers['set-cookie'][0], site + sessionPath, { sameSiteContext: 'strict' });
       status(result, 200);
@@ -120,6 +122,8 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
       status(accepted, 200);
       assert.ok(JSON.parse(accepted.text).refreshed === true);
     });
+    if (audit) await audit({ https, site, query, secrets, safe, gateway, verify,
+      userId, email, password, token: sessionToken, tokenHash, mutationHeaders });
     await check('persisted expiry is enforced while the client still holds a valid cookie', async () => {
       const filter = `WHERE "UserId" = '${userId}' AND "TokenHash" = '${tokenHash}'`;
       try {
