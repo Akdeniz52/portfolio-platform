@@ -14,8 +14,8 @@ const root = resolve(import.meta.dirname,'../..');
 const site = 'https://' + endpoints.frontend.host;
 const api = 'https://' + endpoints.api.host;
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-const frontCommand = ['sh','-c','while [ ! -f /work/ready ]; do sleep 0.2; done; cp -a /app/node_modules /work/node_modules; cd /work; node node_modules/next/dist/bin/next build && exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000'];
 const proxyCommand = ['sh','-c','while [ ! -f /tmp/ready ]; do sleep 0.2; done; exec node /tmp/https-proxy.mjs'];
+const restartableFrontCommand = ['sh','-c','while [ ! -f /work/ready ]; do sleep 0.2; done; cd /work; if [ ! -f .next/BUILD_ID ]; then cp -a /app/node_modules /work/node_modules; node node_modules/next/dist/bin/next build || exit 1; fi; exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000'];
 const tcp = () => execFileSync('netstat.exe',['-ano','-p','tcp'],{encoding:'utf8',timeout:15000});
 
 export function assertHttpsPortsAvailable(snapshot) {
@@ -50,9 +50,10 @@ export async function rehearseHttps(run, inspect, sql, auth) {
   const check = async (label, operation) => { await operation(); console.log('PASS '+label); count++; };
   const safe = text => assertPublicResponse(text,secrets);
   const inspectOne = id => JSON.parse(run(['container','inspect',id]))[0];
+  let databasePaused = false;
   function verify() {
     const records = peers.map(peer => verifyHttpsPeer(inspectOne(peer.id),peer,db));
-    const live = inspect(records);
+    const live = inspect(records, databasePaused);
     for (const field of ['container','instance','network','volumeCreated']) assert.equal(live[field],db[field]);
     const network = JSON.parse(run(['network','inspect',db.network]))[0];
     for (const peer of peers) if (records.find(c => c.Id === peer.id).State.Running)
@@ -160,7 +161,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     const proxy = create('proxy','abdullah-portfolio-frontend:latest',{},proxyCommand,bindings);
     start(proxy); // Waiting for reviewed config; assigned IP is verified before API trust is set.
     const backend = create('api','portfolio-api:phase6c',{
-      ConnectionStrings__DefaultConnection:`Host=${manifest.container};Port=5432;Database=${manifest.database};Username=rehearsal_runtime;Password=${password}`,
+      ConnectionStrings__DefaultConnection:`Host=${manifest.container};Port=5432;Database=${manifest.database};Username=rehearsal_runtime;Password=${password};Timeout=3;Command Timeout=10;Cancellation Timeout=1000`,
       AdminGateway__Key:key,AllowedOrigins__0:site,PORT:'8080',ForwardedProxy__KnownProxies__0:proxy.ip,
       ForwardedProxy__AllowedHosts__0:'api.example.invalid',
       'Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics':'Information',
@@ -169,7 +170,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     front = create('frontend','abdullah-portfolio-frontend:latest',{
       NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',SITE_URL:site,ADMIN_APP_ORIGIN:site,
       API_INTERNAL_BASE_URL:'http://'+backend.name+':8080',NEXT_PUBLIC_API_BASE_URL:api,ADMIN_GATEWAY_KEY:key,
-    },frontCommand,{},false);
+    },restartableFrontCommand,{},false);
     start(front);
     const sources = join(workspace,'source');mkdirSync(sources);
     for (const file of ownedFiles) {
@@ -268,7 +269,32 @@ export async function rehearseHttps(run, inspect, sql, auth) {
           [target,email,password,''].join('\n'));
         assert.ok(result.includes('Administrator provisioned.'), 'Production administrator provisioner did not confirm success');
       };
-      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify});
+      const lifecycle = {
+        async restart(role) {
+          assert.ok(['api','frontend'].includes(role), 'Unknown restart target');
+          const peer = role === 'api' ? backend : front;
+          verify();
+          run(['container','stop','--time','10',peer.id]);
+          verify();
+          run(['container','start',peer.id]);
+          verify();
+          await waitHttp(peer, role === 'api' ? '/health/ready' : '/api/health');
+        },
+        async outage(operation) {
+          verify();
+          run(['container','pause',db.container]);
+          databasePaused = true;
+          try { verify(); await operation(); }
+          finally {
+            verify(); // Docker identity remains checkable while SQL is unavailable.
+            run(['container','unpause',db.container]);
+            databasePaused = false;
+            verify(); // Recheck the connected database marker after recovery.
+            await waitHttp(backend,'/health/ready');
+          }
+        },
+      };
+      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify, lifecycle});
     }
     await check('static client bundles and RSC omit secrets and internal origins',async()=>{
       verify();

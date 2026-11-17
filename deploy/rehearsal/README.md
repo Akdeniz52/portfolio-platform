@@ -268,3 +268,19 @@ revalidates Docker and PostgreSQL identities. The fixture's role, expiry and
 publication changes are restored before supported application logout and
 fixture removal. Finish with the usual guarded verify/cleanup/preflight.
 See [audit evidence and limits](../../docs/PHASE_6C_05B_1_VERIFICATION.md).
+
+## Phase 6C-05B-2 session lifecycle
+
+With a fresh guarded cluster and the same reviewed image prerequisites, run
+`node deploy/rehearsal/guard.mjs https-lifecycle-tests`, then guarded
+verify/cleanup/preflight. The runner restarts only its captured API/frontend
+container IDs. The frontend restarts the same production build. Fixed upstream
+and proxy-trust IPs must continue matching inspected network identities.
+
+Before PostgreSQL pause, connected marker verification is mandatory. During
+the pause, independent Docker container, network, volume and peer checks remain
+active. The runner unpauses only that verified database ID in finally, then
+rechecks the live PostgreSQL marker and readiness. Short database timeouts are
+rehearsal-only settings. Temporary extra sessions are logged out through the
+application. The original fixture is removed by the existing auth cleanup.
+See [lifecycle evidence](../../docs/PHASE_6C_05B_2_VERIFICATION.md).

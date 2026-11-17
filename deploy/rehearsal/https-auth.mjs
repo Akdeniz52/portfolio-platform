@@ -7,7 +7,7 @@ const dashboardPath = '/api/admin/dashboard';
 const cookieName = '__Host-portfolio-admin';
 const eightHours = 8 * 60 * 60 * 1000;
 
-export async function rehearseAuthentication({ https, site, api, query, provision, secrets, safe, audit, gateway, verify }) {
+export async function rehearseAuthentication({ https, site, api, query, provision, secrets, safe, audit, gateway, verify, lifecycle }) {
   // Use the existing lockfile's cookie implementation rather than injecting a
   // Cookie header across origins or depending on a new package installation.
   const { Cookie, CookieJar } = createRequire(new URL('../../frontend/package.json', import.meta.url))('tough-cookie');
@@ -123,7 +123,7 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
       assert.ok(JSON.parse(accepted.text).refreshed === true);
     });
     if (audit) await audit({ https, site, query, secrets, safe, gateway, verify,
-      userId, email, password, token: sessionToken, tokenHash, mutationHeaders });
+      userId, email, password, token: sessionToken, tokenHash, mutationHeaders, lifecycle });
     await check('persisted expiry is enforced while the client still holds a valid cookie', async () => {
       const filter = `WHERE "UserId" = '${userId}' AND "TokenHash" = '${tokenHash}'`;
       try {
