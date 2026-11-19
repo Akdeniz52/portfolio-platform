@@ -20,6 +20,7 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
   let tokenHash;
   let userId;
   let sessionToken;
+  const loginWindow = { earliest: 0, latest: 0 };
   const check = async (message, action) => {
     await action();
     count++;
@@ -55,7 +56,9 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
       assert.equal(sessions(userId), '0');
     });
     await check('incorrect credentials rejected without cookie or persisted session', async () => {
+      loginWindow.earliest = Date.now();
       const result = await login('frontend', incorrect);
+      loginWindow.latest = Date.now();
       status(result, 401);
       assert.equal(JSON.parse(result.text).error, 'credentials');
       assert.ok(!result.headers['set-cookie'], 'Failed login issued a cookie');
@@ -123,7 +126,7 @@ export async function rehearseAuthentication({ https, site, api, query, provisio
       assert.ok(JSON.parse(accepted.text).refreshed === true);
     });
     if (audit) await audit({ https, site, query, secrets, safe, gateway, verify,
-      userId, email, password, token: sessionToken, tokenHash, mutationHeaders, lifecycle, rateProbe });
+      userId, email, password, token: sessionToken, tokenHash, mutationHeaders, lifecycle, rateProbe, loginWindow });
     await check('persisted expiry is enforced while the client still holds a valid cookie', async () => {
       const filter = `WHERE "UserId" = '${userId}' AND "TokenHash" = '${tokenHash}'`;
       try {

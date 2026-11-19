@@ -304,3 +304,27 @@ an identity across a minute boundary. No limiter reset or clock change is used.
 The synthetic contact is removed, the disposable account lockout is restored,
 and the existing auth fixture revokes its session and removes the user.
 See [measurements and proposed follow-up](../../docs/PHASE_6C_06A_VERIFICATION.md).
+
+## Phase 6C-06B-2B BFF attribution
+
+Run `node deploy/rehearsal/guard.mjs https-bff-rate-tests` with the same fresh
+cluster/image prerequisites, then guarded verify/cleanup/preflight. The new audit
+supersedes 06A's historical login expectations after the backend contract change.
+It uses actual production Next.js → HTTPS gateway → backend requests. Frontend
+DNS is pinned to the captured proxy IP with an inspected ExtraHosts contract;
+the disposable CA is provided only to that container through NODE_EXTRA_CA_CERTS.
+The server certificate's hostname and chain remain verified.
+
+The proxy signs its observed frontend client address with a rehearsal-only,
+purpose-separated HMAC using the ephemeral gateway key. It strips caller proofs
+and provider headers, and logs no client addresses or proof values. The BFF's
+rehearsal mode requires the exact local test origin and a valid proof; plain
+forwarded headers are insufficient. This is a controlled local contract, not
+evidence of Vercel ingress. No public IP-override endpoint is exposed.
+
+The test waits for a real minute reset, exhausts A's client bucket, successfully
+authenticates B, revokes B's session, simulates NAT via one observed source peer,
+and checks unknown/direct gateway rejection and the 60/minute aggregate ceiling.
+Unknown attribution is tested directly through the HTTPS API; missing/invalid
+BFF proof fallback is additionally covered by unit tests. No session restart or
+outage scenario is added. See [results](../../docs/PHASE_6C_06B_2B_VERIFICATION.md).

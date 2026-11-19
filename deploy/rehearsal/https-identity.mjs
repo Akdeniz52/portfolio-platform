@@ -23,6 +23,7 @@ export function verifyHttpsPeer(actual, expected, database) {
   assert.equal(actual.HostConfig.RestartPolicy.Name, 'no');
   assert.ok(!actual.HostConfig.CapAdd?.length && !actual.HostConfig.VolumesFrom?.length && !actual.HostConfig.Binds?.length);
   assert.deepEqual(actual.HostConfig.PortBindings ?? {}, expected.ports);
+  assert.deepEqual(actual.HostConfig.ExtraHosts ?? [], expected.extraHosts ?? []);
   assert.ok(actual.Mounts.every(m => m.Type === 'tmpfs' && m.Destination === '/tmp'));
   assert.deepEqual(Object.keys(actual.NetworkSettings.Networks), [manifest.network]);
   const net = actual.NetworkSettings.Networks[manifest.network];

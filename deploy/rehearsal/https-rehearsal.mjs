@@ -61,7 +61,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
       assert.equal(network.Containers[peer.id].IPv4Address.split('/')[0],peer.ip);
     return records;
   }
-  function create(role,imageTag,settings,command,ports = {},readOnly = true) {
+  function create(role,imageTag,settings,command,ports = {},readOnly = true,extraHosts = []) {
     verify();
     const image = JSON.parse(run(['image','inspect',imageTag]))[0];
     assert.match(image.Id,/^sha256:[a-f0-9]{64}$/);
@@ -69,10 +69,11 @@ export async function rehearseHttps(run, inspect, sql, auth) {
       'portfolio.rehearsal':manifest.label,'portfolio.rehearsal.instance':db.instance,'portfolio.disposable':'true','portfolio.rehearsal.https':nonce};
     const env = new Map((image.Config.Env ?? []).map(entry => [entry.slice(0,entry.indexOf('=')),entry.slice(entry.indexOf('=')+1)]));
     for (const [name,value] of Object.entries(settings)) env.set(name,value);
-    const peer = {name:manifest.project+'-https-'+role, image:image.Id,labels,env:[...env].map(([k,v])=>k+'='+v),command,ports,readOnly};
+    const peer = {name:manifest.project+'-https-'+role, image:image.Id,labels,env:[...env].map(([k,v])=>k+'='+v),command,ports,readOnly,extraHosts};
     assert.equal(run(['ps','-a','--filter','name=^/'+peer.name+'$','--format','{{.ID}}']),'','Existing HTTPS resource');
     peer.id = run(['container','create','--pull','never','--name',peer.name,'--network',manifest.network,
       '--entrypoint',command[0],...(readOnly ? ['--read-only'] : []),'--tmpfs','/tmp',
+      ...extraHosts.flatMap(value=>['--add-host',value]),
       ...Object.entries(labels).flatMap(([k,v])=>['--label',k+'='+v]),
       ...Object.entries(ports).flatMap(([p,b])=>['-p',b[0].HostIp+':'+b[0].HostPort+':'+p.split('/')[0]]),
       ...Object.keys(settings).flatMap(k=>['-e',k]),image.Id,...command.slice(1)],settings);
@@ -159,7 +160,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
       COMMIT;`);
     const bindings = Object.fromEntries(Object.values(endpoints).map(e=>[e.port+'/tcp',[{HostIp:'127.0.0.1',HostPort:String(e.port)}]]));
     assertHttpsPortsAvailable(tcp());
-    const proxy = create('proxy','abdullah-portfolio-frontend:latest',{},proxyCommand,bindings);
+    const proxy = create('proxy','abdullah-portfolio-frontend:latest',{REHEARSAL_IDENTITY_KEY:key},proxyCommand,bindings);
     start(proxy); // Waiting for reviewed config; assigned IP is verified before API trust is set.
     const backend = create('api','portfolio-api:phase6c',{
       ConnectionStrings__DefaultConnection:`Host=${manifest.container};Port=5432;Database=${manifest.database};Username=rehearsal_runtime;Password=${password};Timeout=3;Command Timeout=10;Cancellation Timeout=1000`,
@@ -170,8 +171,9 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     start(backend);
     front = create('frontend','abdullah-portfolio-frontend:latest',{
       NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',SITE_URL:site,ADMIN_APP_ORIGIN:site,
-      API_INTERNAL_BASE_URL:'http://'+backend.name+':8080',NEXT_PUBLIC_API_BASE_URL:api,ADMIN_GATEWAY_KEY:key,
-    },restartableFrontCommand,{},false);
+      API_INTERNAL_BASE_URL:api,NEXT_PUBLIC_API_BASE_URL:api,ADMIN_GATEWAY_KEY:key,
+      ADMIN_CLIENT_INGRESS:'rehearsal',NODE_EXTRA_CA_CERTS:'/work/rehearsal-ca.crt',
+    },restartableFrontCommand,{},false,['api.example.invalid:'+proxy.ip]);
     start(front);
     const sources = join(workspace,'source');mkdirSync(sources);
     for (const file of ownedFiles) {
@@ -185,15 +187,17 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     assert.equal(lock,hash(join(sources,'package-lock.json')),'Local image dependencies must match current lockfile');
     assert.equal(run(['exec',front.id,'node','-p',"require('/app/node_modules/next/package.json').version"]),'16.4.3');
     copy(front,sources,'/work');
+    copy(front,join(workspace,'ca.crt'),'/work/rehearsal-ca.crt');
     await waitHttp(backend,'/health/ready');
-    writeFileSync(join(workspace,'ready'),'ready');copy(front,join(workspace,'ready'),'/work/ready');
-    console.log('Building isolated Linux Next.js production frontend with the verified API online');
-    await waitHttp(front,'/api/health');
+    writeFileSync(join(workspace,'ready'),'ready');
     for (const file of ['server.key','server.crt']) copy(proxy,join(workspace,file),'/tmp/'+file);
     copy(proxy,join(root,'deploy/rehearsal/https-proxy.mjs'),'/tmp/https-proxy.mjs');
     writeFileSync(join(workspace,'proxy-config.json'),JSON.stringify({frontend:front.ip,api:backend.ip}));
     copy(proxy,join(workspace,'proxy-config.json'),'/tmp/proxy-config.json');
     copy(proxy,join(workspace,'ready'),'/tmp/ready');
+    copy(front,join(workspace,'ready'),'/work/ready');
+    console.log('Building isolated Linux Next.js production frontend with the verified HTTPS API online');
+    await waitHttp(front,'/api/health');
     for (let n=0;n<30;n++) { try { if ((await https('api','/health')).status===200) break; } catch { if(n===29) throw new Error('TLS listener did not become ready'); } await delay(250); }
     await check('trusted TLS handshake and actual backend health/readiness',async()=>{
       for (const path of ['/health','/health/ready']) {

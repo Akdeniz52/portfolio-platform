@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { isIPv4 } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { createHmac } from 'node:crypto';
 
 export const endpoints = Object.freeze({
   frontend: { host:'portfolio.example.invalid:55443', port:55443, upstreamPort:3000 },
@@ -21,16 +22,18 @@ export function validateProxyConfig(config) {
   assert.notEqual(config.api, config.frontend);
 }
 
-export function upstreamHeaders(headers, host, remoteAddress) {
+export function upstreamHeaders(headers, host, remoteAddress, identityKey) {
   const nominated = (headers.connection ?? '').toLowerCase().split(',').map(v => v.trim());
   const clean = Object.fromEntries(Object.entries(headers).filter(([name]) =>
-    !/^(?:host|forwarded|x-forwarded-.*|x-original-.*|x-real-ip|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade)$/i.test(name) &&
+    !/^(?:host|forwarded|x-forwarded-.*|x-original-.*|x-real-ip|x-vercel-.*|x-portfolio-rehearsal-.*|connection|keep-alive|proxy-.*|te|trailer|transfer-encoding|upgrade)$/i.test(name) &&
     !nominated.includes(name.toLowerCase())));
+  const ip=remoteAddress.replace(/^::ffff:/,'');
   return {...clean, host, 'x-forwarded-host':host, 'x-forwarded-proto':'https',
-    'x-forwarded-for':remoteAddress.replace(/^::ffff:/,''), connection:'close'};
+    'x-forwarded-for':ip, ...(identityKey && {'x-portfolio-rehearsal-identity':
+      createHmac('sha256',identityKey).update('portfolio:rehearsal-ingress:v1\0'+ip).digest('hex')}), connection:'close'};
 }
 
-export function createProxyServers(config, tls, report = () => {}) {
+export function createProxyServers(config, tls, report = () => {}, identityKey) {
   validateProxyConfig(config);
   return Object.entries(endpoints).map(([role, endpoint]) => {
     const server = createServer({...tls,minVersion:'TLSv1.2'}, (req, res) => {
@@ -38,9 +41,9 @@ export function createProxyServers(config, tls, report = () => {}) {
       if (!req.url.startsWith('/') || req.url.startsWith('//') || req.method === 'CONNECT') {
         res.writeHead(400); res.end(); return;
       }
-      const headers = upstreamHeaders(req.headers, endpoint.host, req.socket.remoteAddress);
+      const headers = upstreamHeaders(req.headers, endpoint.host, req.socket.remoteAddress, role==='frontend'?identityKey:undefined);
       // Only forwarding metadata is reported, never cookies, body or authentication values.
-      report({role, host:headers.host, scheme:headers['x-forwarded-proto'], client:headers['x-forwarded-for']});
+      report({role, host:headers.host, scheme:headers['x-forwarded-proto']});
       const upstream = request({host:config[role],port:endpoint.upstreamPort,path:req.url,method:req.method,headers,timeout:45000}, response => {
         res.writeHead(response.statusCode, response.headers);
         response.pipe(res);
@@ -60,7 +63,7 @@ export function createProxyServers(config, tls, report = () => {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config = JSON.parse(readFileSync('/tmp/proxy-config.json','utf8'));
   const servers = createProxyServers(config, {key:readFileSync('/tmp/server.key'),cert:readFileSync('/tmp/server.crt')},
-    record => console.log(JSON.stringify(record)));
+    record => console.log(JSON.stringify(record)),process.env.REHEARSAL_IDENTITY_KEY);
   for (const {server,port} of servers) server.listen(port,'0.0.0.0');
   process.on('SIGTERM', () => { for (const {server} of servers) server.close(); });
 }

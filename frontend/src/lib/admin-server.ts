@@ -1,5 +1,6 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
+import { clientAttribution } from "./admin-client-attribution";
 import { redirect } from "next/navigation";
 import type { Locale } from "./i18n";
 
@@ -46,6 +47,8 @@ export async function adminFetch(
     const gateway = process.env.ADMIN_GATEWAY_KEY;
     if (!gateway || gateway.length < 64) throw new AdminError(503);
     headers.set("X-Admin-Gateway", gateway);
+    const attribution = clientAttribution(await requestHeaders(), process.env);
+    if (attribution) headers.set("X-Admin-Client", attribution);
   }
   try {
     return await fetch(new URL(`/api/admin/${path}`, base), {

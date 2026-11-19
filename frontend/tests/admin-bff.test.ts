@@ -174,6 +174,26 @@ it("login failure remains generic and does not set a session", async () => {
   expect(await response.json()).toEqual({ error: "credentials" });
   expect(setCookie).not.toHaveBeenCalled();
 });
+it.each(["1", "60", "0", "61", "1, 2", "01"])(
+  "selectively forwards Retry-After %s on 429",
+  async (value) => {
+    vi.mocked(adminFetch).mockResolvedValue(
+      new Response(null, {
+        status: 429,
+        headers: { "Retry-After": value, "X-Private": "never-forward" },
+      }),
+    );
+    const response = await POST(request("session"), context("session"));
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate-limit" });
+    expect(response.headers.get("retry-after")).toBe(
+      ["1", "60"].includes(value) ? value : null,
+    );
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.has("x-private")).toBe(false);
+    expect(setCookie).not.toHaveBeenCalled();
+  },
+);
 it("validates backend session before forwarding a protected read", async () => {
   vi.mocked(adminFetch)
     .mockResolvedValueOnce(Response.json({ role: "Administrator" }))

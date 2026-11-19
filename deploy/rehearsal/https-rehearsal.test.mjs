@@ -5,6 +5,7 @@ import { manifest } from './guard.mjs';
 import { upstreamHeaders, validateProxyConfig } from './https-proxy.mjs';
 import { verifyHttpsPeer } from './https-identity.mjs';
 import { assertHttpsPortsAvailable, assertPublicResponse } from './https-rehearsal.mjs';
+import { createHmac } from 'node:crypto';
 
 test('privacy scanner distinguishes empty JavaScript password setters from secrets',()=>{
   assert.doesNotThrow(()=>assertPublicResponse('url.password="";', ['fixture-value']));
@@ -23,6 +24,13 @@ test('proxy replaces all forwarding metadata and hop-by-hop headers',()=>{
   assert.deepEqual(result,{host:'api.example.invalid:55444','x-forwarded-host':'api.example.invalid:55444',
     'x-forwarded-for':'192.168.65.1','x-forwarded-proto':'https',origin:'https://portfolio.example.invalid:55443',connection:'close'});
 });
+test('verified rehearsal proxy replaces forged identity proofs and Vercel headers',()=>{
+  const key='test-only-proxy-key';
+  const h=upstreamHeaders({'x-portfolio-rehearsal-identity':'forged','x-vercel-forwarded-for':'forged'},
+    'portfolio.example.invalid:55443','::ffff:127.0.0.2',key);
+  assert.equal(h['x-vercel-forwarded-for'],undefined);
+  assert.equal(h['x-portfolio-rehearsal-identity'],createHmac('sha256',key).update('portfolio:rehearsal-ingress:v1\0'+'127.0.0.2').digest('hex'));
+});
 test('proxy config requires exactly two distinct private targets',()=>{
   assert.doesNotThrow(()=>validateProxyConfig({api:'172.20.0.2',frontend:'172.20.0.3'}));
   for (const config of [{},{api:'8.8.8.8',frontend:'172.20.0.3'},{api:'172.20.0.2',frontend:'172.20.0.2'},
@@ -34,7 +42,7 @@ test('TLS ports fail closed on wildcard, loopback and IPv6 listeners',()=>{
   for(const address of ['127.0.0.1:55443','0.0.0.0:55444','[::]:55443'])
     assert.throws(()=>assertHttpsPortsAvailable('TCP '+address+' 0.0.0.0:0 LISTENING 123'));
 });
-for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
+for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
   const env={...process.env,REHEARSAL_DOCKER:'must-not-be-invoked'};
   if(project) env.REHEARSAL_PROJECT=project;else delete env.REHEARSAL_PROJECT;
   const result=spawnSync(process.execPath,['deploy/rehearsal/guard.mjs',action],{env,encoding:'utf8'});
@@ -56,6 +64,7 @@ for(const [label,change] of [
   ['different instance',r=>r.Config.Labels['portfolio.rehearsal.instance']='e'.repeat(64)],
   ['changed IP',r=>r.NetworkSettings.Networks[manifest.network].IPAddress='172.20.0.4'],
   ['foreign network',r=>r.NetworkSettings.Networks[manifest.network].NetworkID='e'.repeat(64)],
+  ['unexpected host override',r=>r.HostConfig.ExtraHosts=['api.example.invalid:127.0.0.1']],
   ['unexpected published port',r=>r.HostConfig.PortBindings={'8080/tcp':[{HostIp:'0.0.0.0',HostPort:'5080'}]}],
   ['changed command',r=>r.Args=['--seed']],
   ['changed image',r=>r.Image='sha256:'+'e'.repeat(64)],

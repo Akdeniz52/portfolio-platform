@@ -2,6 +2,9 @@
 import { pathToFileURL } from 'node:url';
 
 export function validateDeploymentEnvironment(env) {
+  if (!['unknown','vercel'].includes(env.ADMIN_CLIENT_INGRESS ?? 'unknown') ||
+      env.ADMIN_CLIENT_INGRESS === 'vercel' && (env.VERCEL !== '1' || env.VERCEL_ENV !== 'production'))
+    throw new Error('Client ingress must be unknown or verified Vercel production');
   for (const key of ['SITE_URL', 'ADMIN_APP_ORIGIN', 'API_INTERNAL_BASE_URL', 'NEXT_PUBLIC_API_BASE_URL']) {
     let url;
     try { url = new URL(env[key]); } catch { throw new Error(`${key} must be a configured HTTPS origin`); }

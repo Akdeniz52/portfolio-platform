@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin-server";
 import { allowedAdminPath, trustedMutation } from "@/lib/admin-security";
 import { refreshPublicContent } from "@/lib/admin-revalidation";
+import { safeRetryAfter } from "@/lib/admin-client-attribution";
 
 export const dynamic = "force-dynamic";
 const privateHeaders = {
@@ -15,8 +16,14 @@ const privateHeaders = {
   "X-Robots-Tag": "noindex, nofollow",
   "Referrer-Policy": "no-referrer",
 };
-const reply = (body: unknown, status = 200) =>
-  NextResponse.json(body, { status, headers: privateHeaders });
+const reply = (body: unknown, status = 200, retryAfter?: string) =>
+  NextResponse.json(body, {
+    status,
+    headers: {
+      ...privateHeaders,
+      ...(retryAfter && { "Retry-After": retryAfter }),
+    },
+  });
 type Context = { params: Promise<{ path: string[] }> };
 async function handle(request: NextRequest, context: Context) {
   const parts = (await context.params).path;
@@ -112,6 +119,9 @@ async function handle(request: NextRequest, context: Context) {
                   : "unavailable",
           },
           response.status,
+          response.status === 429
+            ? safeRetryAfter(response.headers.get("retry-after"))
+            : undefined,
         );
       const detail = await response.json().catch(() => ({}));
       return reply(

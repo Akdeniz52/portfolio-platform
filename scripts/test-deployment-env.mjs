@@ -15,3 +15,10 @@ for (const value of ['http://example.invalid', 'https://localhost', 'https://127
 test('canonical/admin origin mismatch fails', () => assert.throws(() => validate({ ...good, ADMIN_APP_ORIGIN: 'https://preview.example.invalid' })));
 test('server/browser API mismatch fails', () => assert.throws(() => validate({ ...good, NEXT_PUBLIC_API_BASE_URL: 'https://other.example.invalid' })));
 test('short gateway secret fails', () => assert.throws(() => validate({ ...good, ADMIN_GATEWAY_KEY: 'short' })));
+test('explicit Vercel ingress requires actual production platform context',()=>{
+  assert.throws(()=>validate({...good,ADMIN_CLIENT_INGRESS:'vercel'}));
+  assert.throws(()=>validate({...good,ADMIN_CLIENT_INGRESS:'vercel',VERCEL:'1',VERCEL_ENV:'preview'}));
+  validate({...good,ADMIN_CLIENT_INGRESS:'vercel',VERCEL:'1',VERCEL_ENV:'production'});
+  assert.throws(()=>validate({...good,ADMIN_CLIENT_INGRESS:'rehearsal'}));
+  assert.throws(()=>validate({...good,ADMIN_CLIENT_INGRESS:'trust-all'}));
+});
