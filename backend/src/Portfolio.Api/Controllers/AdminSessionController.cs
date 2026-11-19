@@ -3,7 +3,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Portfolio.Infrastructure.Authentication;
 
 namespace Portfolio.Api.Controllers;
@@ -16,7 +15,7 @@ public sealed class AdminSessionController(UserManager<IdentityUser> users, Sign
     AdminSessionService sessions, IConfiguration config) : ControllerBase
 {
     // The secret prevents browser-direct login/token retrieval; only the BFF may exchange credentials.
-    [HttpPost, AllowAnonymous, EnableRateLimiting("admin-login"), RequestSizeLimit(4096)]
+    [HttpPost, AllowAnonymous, LoginRateLimited, RequestSizeLimit(4096)]
     public async Task<IActionResult> Login(AdminLoginRequest input, CancellationToken ct)
     {
         if (!AdminGateway.Allowed(Request, config)) return StatusCode(403);

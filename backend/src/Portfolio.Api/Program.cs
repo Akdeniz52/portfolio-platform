@@ -68,11 +68,9 @@ builder.Services.AddAuthentication(AdminSessionService.Scheme)
     .AddScheme<AuthenticationSchemeOptions, AdminAuthentication>(AdminSessionService.Scheme, _ => { });
 builder.Services.AddAuthorization(options => options.AddPolicy("Administrator", policy => policy.RequireAuthenticatedUser().RequireRole(AdminSessionService.Role)));
 builder.Services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+builder.Services.AddSingleton<LoginRateLimiting>();
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy("admin-login", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 15, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.AddPolicy("contact", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
@@ -103,6 +101,8 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
         policy.WithOrigins(origins).WithMethods("GET", "POST").WithHeaders("Content-Type");
 }));
 
+builder.Services.AddOptions<Microsoft.AspNetCore.RateLimiting.RateLimiterOptions>()
+    .Configure<LoginRateLimiting>((options, login) => options.GlobalLimiter = login.Limiter);
 var app = builder.Build();
 if (provisionRequested) { await AdminProvisioning.RunAsync(app.Services); return; }
 if (seedRequested)
@@ -134,6 +134,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.Use(LoginRateLimiting.ValidateAsync);
 app.MapControllers();
 app.MapGet("/api/public-settings", async (AdminContentService service, CancellationToken ct) => Results.Ok(await service.Settings(ct)));
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
