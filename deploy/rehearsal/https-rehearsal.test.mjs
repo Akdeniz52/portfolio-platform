@@ -34,7 +34,7 @@ test('TLS ports fail closed on wildcard, loopback and IPv6 listeners',()=>{
   for(const address of ['127.0.0.1:55443','0.0.0.0:55444','[::]:55443'])
     assert.throws(()=>assertHttpsPortsAvailable('TCP '+address+' 0.0.0.0:0 LISTENING 123'));
 });
-for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
+for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
   const env={...process.env,REHEARSAL_DOCKER:'must-not-be-invoked'};
   if(project) env.REHEARSAL_PROJECT=project;else delete env.REHEARSAL_PROJECT;
   const result=spawnSync(process.execPath,['deploy/rehearsal/guard.mjs',action],{env,encoding:'utf8'});

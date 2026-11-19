@@ -284,3 +284,23 @@ rechecks the live PostgreSQL marker and readiness. Short database timeouts are
 rehearsal-only settings. Temporary extra sessions are logged out through the
 application. The original fixture is removed by the existing auth cleanup.
 See [lifecycle evidence](../../docs/PHASE_6C_05B_2_VERIFICATION.md).
+
+## Phase 6C-06A rate-limit measurement
+
+With the same fresh guarded cluster and reviewed local image prerequisites, run
+`node deploy/rehearsal/guard.mjs https-rate-tests`, then guarded
+verify/cleanup/preflight. Production policies and proxy trust stay unchanged.
+The new transport reinspects Docker peers and the connected database marker
+before every POST. Requests, credentials and the temporary CA travel on stdin.
+No target URL, skip-guard switch or publicly reachable IP-override endpoint exists.
+
+Distinct clients are Linux loopback source addresses inside the verified proxy
+container, making real TLS requests through its existing listener. They are not
+independent internet clients. Separate internal HTTP probes from the verified
+proxy/frontend test trusted/untrusted socket behavior and controlled header
+chains; they are reported separately from HTTPS requests. Each bucket measurement
+must finish in under 55 seconds; otherwise the runner fails instead of inferring
+an identity across a minute boundary. No limiter reset or clock change is used.
+The synthetic contact is removed, the disposable account lockout is restored,
+and the existing auth fixture revokes its session and removes the user.
+See [measurements and proposed follow-up](../../docs/PHASE_6C_06A_VERIFICATION.md).
