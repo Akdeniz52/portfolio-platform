@@ -10,6 +10,7 @@ import { rehearseDatabase } from './database-recovery.mjs';
 import { verifyHttpsPeer } from './https-identity.mjs';
 import { endpoints } from './https-proxy.mjs';
 import { createRateProbe, createConcurrentRateProbe } from './rate-probe.mjs';
+import { validateCacheMode, cacheDiagnosticsScript, measureCacheRecovery } from './https-cache-investigation.mjs';
 
 const root = resolve(import.meta.dirname,'../..');
 const site = 'https://' + endpoints.frontend.host;
@@ -32,10 +33,11 @@ export function assertPublicResponse(text, secrets) {
   assert.ok(!/portfolio-6c-rehearsal|http:\/\/172\./i.test(normalized),'Internal service address exposed');
 }
 
-export async function rehearseHttps(run, inspect, sql, auth) {
+export async function rehearseHttps(run, inspect, sql, auth, cacheMode) {
+  validateCacheMode(cacheMode);
   assertHttpsPortsAvailable(tcp());
   const db = inspect();
-  const phase = auth ? 'phase6c05a' : 'phase6c04b';
+  const phase = cacheMode ? 'phase6c07a-'+cacheMode : auth ? 'phase6c05a' : 'phase6c04b';
   const workspace = mkdtempSync(join(root,'.local',phase+'-'));
   const nonce = randomBytes(32).toString('hex');
   const key = randomBytes(32).toString('hex');
@@ -115,12 +117,14 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     const url = new URL(path,(role==='frontend'?site:api));
     return new Promise((resolveRequest,reject) => {
       const req = request(url,{ca,servername:url.hostname,lookup:(_host,options,callback)=>options.all ? callback(null,[{address:'127.0.0.1',family:4}]) : callback(null,'127.0.0.1',4),
-        timeout:45000,agent:false,...options},res=>{
+        // The disposable proxy's upstream timeout is 45s. Outage diagnostics
+        // must allow its 502 response to arrive instead of racing that deadline.
+        timeout:cacheMode?65000:45000,agent:false,...options},res=>{
         const protocol=res.socket.getProtocol(),authorized=res.socket.authorized;
         let text='';res.setEncoding('utf8');res.on('data',chunk=>text+=chunk);
         res.on('end',()=>resolveRequest({status:res.statusCode,headers:res.headers,text,protocol,authorized}));
       });
-      req.on('timeout',()=>req.destroy(new Error('HTTPS request timeout')));
+      req.on('timeout',()=>req.destroy(new Error('HTTPS request timeout: '+role+' '+url.pathname)));
       req.on('error',reject);req.end(options.body);
     });
   }
@@ -173,6 +177,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
       NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',SITE_URL:site,ADMIN_APP_ORIGIN:site,
       API_INTERNAL_BASE_URL:api,NEXT_PUBLIC_API_BASE_URL:api,ADMIN_GATEWAY_KEY:key,
       ADMIN_CLIENT_INGRESS:'rehearsal',NODE_EXTRA_CA_CERTS:'/work/rehearsal-ca.crt',
+      ...(cacheMode && {NEXT_PRIVATE_DEBUG_CACHE:'1'}),
     },restartableFrontCommand,{},false,['api.example.invalid:'+proxy.ip]);
     start(front);
     const sources = join(workspace,'source');mkdirSync(sources);
@@ -188,6 +193,21 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     assert.equal(run(['exec',front.id,'node','-p',"require('/app/node_modules/next/package.json').version"]),'16.4.3');
     copy(front,sources,'/work');
     copy(front,join(workspace,'ca.crt'),'/work/rehearsal-ca.crt');
+    // Recovery of this investigation only: reuse its independently recovered
+    // offline build after an interrupted process, never a development .next.
+    const recoveredBuild=join(root,'.local','phase6c07a-recovered-build');
+    const reuse=['cold','publication'].includes(cacheMode) && existsSync(recoveredBuild);
+    if(reuse) {
+      assert.equal(realpathSync(recoveredBuild),recoveredBuild);
+      assert.ok(lstatSync(recoveredBuild).isDirectory() && !lstatSync(recoveredBuild).isSymbolicLink());
+      const previous=readFileSync(join(root,'.local','phase6c07a-interrupted-measurements.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+      assert.equal(hash(join(recoveredBuild,'BUILD_ID')),previous.find(r=>r.label==='build-before-public-request').diagnostics.buildIdHash);
+      assert.ok(!existsSync(join(recoveredBuild,'cache')) && !existsSync(join(recoveredBuild,'server','route-cache')),'Recovered copy must start without runtime caches');
+      // Normal build startup copies dependencies inside its missing-BUILD_ID
+      // branch. A reused build must receive the same lockfile-verified modules.
+      verify();run(['exec',front.id,'cp','-a','/app/node_modules','/work/node_modules']);
+      copy(front,recoveredBuild,'/work/.next');
+    }
     await waitHttp(backend,'/health/ready');
     writeFileSync(join(workspace,'ready'),'ready');
     for (const file of ['server.key','server.crt']) copy(proxy,join(workspace,file),'/tmp/'+file);
@@ -195,9 +215,29 @@ export async function rehearseHttps(run, inspect, sql, auth) {
     writeFileSync(join(workspace,'proxy-config.json'),JSON.stringify({frontend:front.ip,api:backend.ip}));
     copy(proxy,join(workspace,'proxy-config.json'),'/tmp/proxy-config.json');
     copy(proxy,join(workspace,'ready'),'/tmp/ready');
+    const cacheControls = {
+      mode:cacheMode,
+      async api(online) {
+        assert.equal(typeof online,'boolean');verify();
+        if(online) { start(backend); await waitHttp(backend,'/health/ready'); }
+        else { run(['container','stop','--time','10',backend.id]);verify(); }
+      },
+      async restartFrontend() {
+        verify();run(['container','stop','--time','10',front.id]);verify();start(front);await waitHttp(front,'/api/health');
+      },
+      diagnostics() {
+        verify();const result=JSON.parse(run(['exec',front.id,'node','-e',cacheDiagnosticsScript]));
+        const logs=run(['logs',backend.id]);
+        result.publicApiRequests=(logs.match(/Request starting[^\r\n]*\/api\/(?:profile|projects|experiences|education|skills|social-links|public-settings)/g)??[]).length;
+        return result;
+      },
+      query(statement) {verify();return sql(db.container,statement);},
+    };
+    if(cacheMode==='cold') await cacheControls.api(false);
     copy(front,join(workspace,'ready'),'/work/ready');
-    console.log('Building isolated Linux Next.js production frontend with the verified HTTPS API online');
+    console.log((reuse?'Reusing verified original offline build':'Building isolated Linux Next.js production frontend')+'; verified API '+(cacheMode==='cold'?'offline':'online'));
     await waitHttp(front,'/api/health');
+    if(cacheMode && cacheMode!=='publication') await measureCacheRecovery({https,verify,safe,controls:cacheControls});
     for (let n=0;n<30;n++) { try { if ((await https('api','/health')).status===200) break; } catch { if(n===29) throw new Error('TLS listener did not become ready'); } await delay(250); }
     await check('trusted TLS handshake and actual backend health/readiness',async()=>{
       for (const path of ['/health','/health/ready']) {
@@ -301,7 +341,7 @@ export async function rehearseHttps(run, inspect, sql, auth) {
       };
       const rateProbe = createRateProbe({run, verify, proxy, front, backend, ca});
       const concurrentRateProbe = createConcurrentRateProbe({run, verify, proxy, ca});
-      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify, lifecycle, rateProbe, concurrentRateProbe});
+      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify, lifecycle, rateProbe, concurrentRateProbe, cacheControls});
     }
     await check('static client bundles and RSC omit secrets and internal origins',async()=>{
       verify();

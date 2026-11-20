@@ -285,6 +285,30 @@ rehearsal-only settings. Temporary extra sessions are logged out through the
 application. The original fixture is removed by the existing auth cleanup.
 See [lifecycle evidence](../../docs/PHASE_6C_05B_2_VERIFICATION.md).
 
+## Cache/outage investigation (6C-07A)
+
+Use `https-cache-cold-tests` and `https-cache-warm-tests` with the existing guard
+CLI, explicit rehearsal project and current API image. Each requires a fresh
+guarded database; run guarded cleanup/start between them. The cold run builds
+with the verified API stopped; the warm run builds online, then stops the API
+before its first public request. Both use real Next production runtime and
+sample natural recovery through 360 seconds. The warm run additionally tests
+a successful cache through a 315-second API outage, process restart and real
+authenticated publication changes. Allow the actual time windows to elapse.
+
+These are diagnostic workflows, not tests that assume every publication result
+is safe. Check `securityCheck:false` and the final finding count in ignored
+`.local/phase6c07a-*-measurements.jsonl`. Primary recovery never clears caches,
+invalidates tags, restarts Next or rebuilds. All API stops/restarts still verify
+the real Docker peers and disposable PostgreSQL marker. Read the investigation
+report before interpreting a cache HIT, an interrupted run, or a 500 sitemap.
+
+`https-cache-publication-tests` repeats only the authenticated publication
+investigation with a fresh guarded database and online production build. It
+does not repeat the timed 300-second recovery measurements. Publication checks
+include streamed project-card markup outside `main`; confidentiality checks
+scan the entire response, including embedded RSC, rather than only visible text.
+
 ## Independent rate-limit review (6C-06B-3)
 
 With a fresh, guarded disposable database and the current production API image,
