@@ -145,3 +145,48 @@ it.each([
 it.each(["1", "30", "60"])("accepts Retry-After %s", (value) =>
   expect(safeRetryAfter(value)).toBe(value),
 );
+
+it("ambiguous repeated forwarding and rehearsal proofs select bounded unknown", () => {
+  const h = input("192.0.2.1");
+  h.append("x-forwarded-for", "192.0.2.1");
+  expect(clientAttribution(h, env)).toBeUndefined();
+  const local = {
+    ...env,
+    VERCEL: "0",
+    ADMIN_CLIENT_INGRESS: "rehearsal",
+    ADMIN_APP_ORIGIN: "https://portfolio.example.invalid:55443",
+  };
+  const single = input("192.0.2.1");
+  const proof = createHmac("sha256", secret)
+    .update("portfolio:rehearsal-ingress:v1\0" + "192.0.2.1")
+    .digest("hex");
+  single.append("x-portfolio-rehearsal-identity", proof);
+  single.append("x-portfolio-rehearsal-identity", proof);
+  expect(clientAttribution(single, local)).toBeUndefined();
+});
+it("equivalent IPv6 spellings share identity while distinct addresses and rotated keys do not", () => {
+  const original = clientAttribution(input("2001:db8::a"), env);
+  expect(
+    clientAttribution(input("2001:0DB8:0000:0000:0000:0000:0000:000A"), env),
+  ).toBe(original);
+  expect(clientAttribution(input("2001:db8::b"), env)).not.toBe(original);
+  expect(
+    clientAttribution(input("2001:db8::a"), {
+      ...env,
+      ADMIN_GATEWAY_KEY: "rotated-test-only-".repeat(5),
+    }),
+  ).not.toBe(original);
+});
+it("the rehearsal ingress proof cannot be substituted for the client HMAC", () => {
+  const h = input("192.0.2.1");
+  const client = clientAttribution(h, env)!;
+  h.set("x-portfolio-rehearsal-identity", client.slice(3));
+  expect(
+    clientAttribution(h, {
+      ...env,
+      VERCEL: "0",
+      ADMIN_CLIENT_INGRESS: "rehearsal",
+      ADMIN_APP_ORIGIN: "https://portfolio.example.invalid:55443",
+    }),
+  ).toBeUndefined();
+});

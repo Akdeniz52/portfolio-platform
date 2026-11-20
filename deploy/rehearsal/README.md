@@ -285,6 +285,23 @@ rehearsal-only settings. Temporary extra sessions are logged out through the
 application. The original fixture is removed by the existing auth cleanup.
 See [lifecycle evidence](../../docs/PHASE_6C_05B_2_VERIFICATION.md).
 
+## Independent rate-limit review (6C-06B-3)
+
+With a fresh, guarded disposable database and the current production API image,
+run `node deploy/rehearsal/guard.mjs https-rate-review-tests` with the same explicit
+`REHEARSAL_PROJECT` and Docker configuration as the HTTPS commands below.
+This reuses verified Docker/PostgreSQL identities, temporary CA trust, normal
+authentication fixture cleanup and the lifecycle lock. No development target
+fallback exists. Finish with guarded `verify`, `cleanup` and `preflight`.
+
+The new audit sends seven bounded negative/concurrency groups (152 HTTPS
+requests), including a legitimate login/logout. Concurrent bursts inspect peers
+and the connected disposable marker immediately before and after each burst,
+pin the inspected proxy container ID and verified CA/SNI, and accept at most 80
+requests. They do not skip identity guards or reset the running API's counters.
+The parent harness also runs its existing HTTPS/authentication/privacy checks.
+See `docs/PHASE_6C_06B_3_REVIEW.md` for evidence and provider-specific limitations.
+
 ## Phase 6C-06A rate-limit measurement
 
 With the same fresh guarded cluster and reviewed local image prerequisites, run

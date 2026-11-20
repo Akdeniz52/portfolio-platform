@@ -131,10 +131,12 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseCors();
-app.UseAuthentication();
-app.UseAuthorization();
+// These policies use verified gateway/IP metadata, not User. Reject login
+// abuse before bearer authentication can issue an unbounded session DB query.
 app.UseRateLimiter();
 app.Use(LoginRateLimiting.ValidateAsync);
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/api/public-settings", async (AdminContentService service, CancellationToken ct) => Results.Ok(await service.Settings(ct)));
 if (app.Environment.IsDevelopment()) app.MapOpenApi();

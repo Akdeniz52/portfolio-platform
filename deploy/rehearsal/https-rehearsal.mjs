@@ -9,7 +9,7 @@ import { manifest, portListeners } from './guard.mjs';
 import { rehearseDatabase } from './database-recovery.mjs';
 import { verifyHttpsPeer } from './https-identity.mjs';
 import { endpoints } from './https-proxy.mjs';
-import { createRateProbe } from './rate-probe.mjs';
+import { createRateProbe, createConcurrentRateProbe } from './rate-probe.mjs';
 
 const root = resolve(import.meta.dirname,'../..');
 const site = 'https://' + endpoints.frontend.host;
@@ -300,7 +300,8 @@ export async function rehearseHttps(run, inspect, sql, auth) {
         },
       };
       const rateProbe = createRateProbe({run, verify, proxy, front, backend, ca});
-      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify, lifecycle, rateProbe});
+      const concurrentRateProbe = createConcurrentRateProbe({run, verify, proxy, ca});
+      await auth({https, site, api, query, provision, secrets, safe, gateway:key, verify, lifecycle, rateProbe, concurrentRateProbe});
     }
     await check('static client bundles and RSC omit secrets and internal origins',async()=>{
       verify();

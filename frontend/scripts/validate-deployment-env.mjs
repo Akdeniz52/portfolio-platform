@@ -18,8 +18,8 @@ export function validateDeploymentEnvironment(env) {
     throw new Error('SITE_URL and ADMIN_APP_ORIGIN must match the stable production origin');
   if (env.API_INTERNAL_BASE_URL !== env.NEXT_PUBLIC_API_BASE_URL)
     throw new Error('Both API origins must target the same Render service');
-  if (!env.ADMIN_GATEWAY_KEY || env.ADMIN_GATEWAY_KEY.trim().length < 64)
-    throw new Error('ADMIN_GATEWAY_KEY must contain at least 64 characters');
+  if (!env.ADMIN_GATEWAY_KEY || env.ADMIN_GATEWAY_KEY.length < 64 || env.ADMIN_GATEWAY_KEY.trim() !== env.ADMIN_GATEWAY_KEY)
+    throw new Error('ADMIN_GATEWAY_KEY must contain at least 64 characters without surrounding whitespace');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

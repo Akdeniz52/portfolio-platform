@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRateProbe, validateRateProbe } from './rate-probe.mjs';
+import { createRateProbe, createConcurrentRateProbe, validateRateProbe } from './rate-probe.mjs';
 
 const valid = { mode: 'tls', client: '127.0.0.2', path: '/api/contact', body: '{}' };
 test('rate probe accepts only fixed rehearsal modes, paths and loopback clients', () => {
@@ -45,4 +45,35 @@ test('TLS response cannot silently downgrade certificate verification', () => {
   const probe=createRateProbe({verify:()=>{},proxy:{id:'verified-proxy'},ca:Buffer.from('test-ca'),
     run:()=>JSON.stringify({status:400,authorized:false})});
   assert.throws(()=>probe(valid),/certificate verification required/);
+});
+
+test('concurrent probes reject unsafe, missing and unbounded targets before Docker',()=>{
+  let calls=0;
+  const probe=createConcurrentRateProbe({run:()=>calls++,verify:()=>calls++});
+  for(const options of [[],Array(81).fill(valid),[{...valid,mode:'trusted-http'}],
+    [{...valid,client:'localhost'}],[{...valid,path:'/api/admin/projects'}]]) assert.throws(()=>probe(options));
+  assert.equal(calls,0);
+});
+test('concurrent probe fails closed on either resource inspection and pins TLS',()=>{
+  let checks=0,calls=0;
+  const setup={proxy:{id:'verified-proxy'},ca:Buffer.from('test-ca'),
+    run:(args,_env,input)=>{
+      calls++;assert.equal(checks,1);assert.equal(args[2],'verified-proxy');
+      const configs=JSON.parse(input);assert.equal(configs.length,2);
+      for(const c of configs){assert.equal(c.ca,'test-ca');assert.equal(c.host,'127.0.0.1');assert.equal(c.port,55444);assert.equal(c.rejectUnauthorized,undefined);}
+      return JSON.stringify(configs.map(()=>({status:400,authorized:true})));
+    }};
+  const blocked=createConcurrentRateProbe({...setup,verify:()=>{throw Error('identity rejected')}});
+  assert.throws(()=>blocked([valid]),/identity rejected/);assert.equal(calls,0);
+  const good=createConcurrentRateProbe({...setup,verify:()=>checks++});
+  assert.equal(good([valid,valid]).length,2);assert.equal(checks,2);
+  checks=0;
+  const changed=createConcurrentRateProbe({...setup,verify:()=>{if(++checks===2)throw Error('identity changed')}});
+  assert.throws(()=>changed([valid,valid]),/identity changed/);
+});
+test('concurrent TLS evidence rejects incomplete and unverified results',()=>{
+  for(const output of [[],[{authorized:false}]]){
+    const probe=createConcurrentRateProbe({verify:()=>{},proxy:{id:'verified-proxy'},ca:Buffer.from('test-ca'),run:()=>JSON.stringify(output)});
+    assert.throws(()=>probe([valid]));
+  }
 });
