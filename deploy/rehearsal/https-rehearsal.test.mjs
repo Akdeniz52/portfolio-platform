@@ -4,8 +4,17 @@ import { spawnSync } from 'node:child_process';
 import { manifest } from './guard.mjs';
 import { upstreamHeaders, validateProxyConfig } from './https-proxy.mjs';
 import { verifyHttpsPeer } from './https-identity.mjs';
-import { assertHttpsPortsAvailable, assertPublicResponse } from './https-rehearsal.mjs';
+import { assertHttpsPortsAvailable, assertPublicResponse, rehearsalPeerIp } from './https-rehearsal.mjs';
 import { createHmac } from 'node:crypto';
+test('rehearsal peer addresses stay distinct and reject collisions or untrusted subnets',()=>{
+  const network={IPAM:{Config:[{Subnet:'172.20.0.0/16'}]},Containers:{}};
+  assert.equal(rehearsalPeerIp(network,'frontend'),'172.20.0.12');
+  assert.equal(rehearsalPeerIp(network,'api'),'172.20.0.11');
+  assert.throws(()=>rehearsalPeerIp(network,'development'));
+  assert.throws(()=>rehearsalPeerIp({...network,Containers:{x:{IPv4Address:'172.20.0.12/16'}}},'frontend'));
+  for(const Subnet of ['8.8.8.0/24','172.20.0.1/16','172.20.0.0/30'])
+    assert.throws(()=>rehearsalPeerIp({IPAM:{Config:[{Subnet}]}},'frontend'));
+});
 
 test('privacy scanner distinguishes empty JavaScript password setters from secrets',()=>{
   assert.doesNotThrow(()=>assertPublicResponse('url.password="";', ['fixture-value']));
@@ -42,7 +51,7 @@ test('TLS ports fail closed on wildcard, loopback and IPv6 listeners',()=>{
   for(const address of ['127.0.0.1:55443','0.0.0.0:55444','[::]:55443'])
     assert.throws(()=>assertHttpsPortsAvailable('TCP '+address+' 0.0.0.0:0 LISTENING 123'));
 });
-for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
+for (const action of ['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests','https-cache-secure-tests']) for (const project of [undefined,'abdullah-portfolio']) test(action+' rejects project '+project+' before Docker',()=>{
   const env={...process.env,REHEARSAL_DOCKER:'must-not-be-invoked'};
   if(project) env.REHEARSAL_PROJECT=project;else delete env.REHEARSAL_PROJECT;
   const result=spawnSync(process.execPath,['deploy/rehearsal/guard.mjs',action],{env,encoding:'utf8'});

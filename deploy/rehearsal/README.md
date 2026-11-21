@@ -309,6 +309,13 @@ does not repeat the timed 300-second recovery measurements. Publication checks
 include streamed project-card markup outside `main`; confidentiality checks
 scan the entire response, including embedded RSC, rather than only visible text.
 
+For the 6C-07B-2A remediation regression, use `https-cache-secure-tests` with
+the same explicit project, fresh guarded database and current API image. It
+enforces zero publication findings, checks HTML/RSC/HEAD no-store headers,
+restarts the frontend while the API is offline, and inspects runtime cache
+artifacts for absent project DTOs/HTML and retained 300-second profile entries.
+The sitemap's existing outage 500 is observed but its remediation is deferred.
+
 ## Independent rate-limit review (6C-06B-3)
 
 With a fresh, guarded disposable database and the current production API image,

@@ -121,6 +121,8 @@ app.Use(async (context, next) =>
     context.Response.OnStarting(() =>
     {
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (context.Request.Path.StartsWithSegments("/api/projects"))
+            context.Response.Headers.CacheControl = "private, no-store";
         return Task.CompletedTask;
     });
     if (context.Request.Path.StartsWithSegments("/api/admin"))

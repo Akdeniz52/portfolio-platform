@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { publicMetadata } from "@/lib/seo";
 import Link from "next/link";
@@ -18,6 +19,7 @@ export async function generateMetadata({
   params,
   searchParams,
 }: Props): Promise<Metadata> {
+  await connection();
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const { page, category } = projectQuery(await searchParams);
@@ -29,6 +31,7 @@ export async function generateMetadata({
   return publicMetadata(lang, suffix, title, dictionaries[lang].projectsIntro);
 }
 export default async function ProjectsPage({ params, searchParams }: Props) {
+  await connection();
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const t = dictionaries[lang];

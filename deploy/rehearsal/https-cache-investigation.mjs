@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {JSDOM} from '../../frontend/node_modules/jsdom/lib/api.js';
 
-export function validateCacheMode(mode) {assert.ok(mode===undefined || ['cold','warm','publication'].includes(mode),'Unknown cache investigation mode');}
+export function validateCacheMode(mode) {assert.ok(mode===undefined || ['cold','warm','publication','secure'].includes(mode),'Unknown cache investigation mode');}
 const slug='rehearsal-project';
 const id='22222222-3333-4444-8555-666666666666';
 const paths=['en','tr'].flatMap(lang=>['','/projects','/projects/'+slug].map(p=>'/'+lang+p)).concat('/sitemap.xml');
@@ -19,7 +19,7 @@ const log=(mode,record)=>{
 export function classifyResponse(path,status,text) {
   if(path==='/sitemap.xml')return {state:status===200?'sitemap':'error',project:text.includes('/projects/'+slug+'</loc>'),deliveredProject:text.includes('/projects/'+slug+'</loc>'),draft:text.includes('Phase6C07A Draft Only')};
   const doc=new JSDOM(text).window.document;
-  const visible=doc.querySelector('main')?.textContent??'';
+  const visible=[...doc.querySelectorAll('main')].map(n=>n.textContent).join(' ');
   const result={state:status>=500?'error':status===404?'not-found':doc.querySelector('.content-state a.text-link')?'unavailable':'content',
     profile:visible.includes('Synthetic Profile'),revision:visible.includes('Synthetic Profile Revision'),
     project:visible.includes('Synthetic Rehearsal Project'),
@@ -27,7 +27,9 @@ export function classifyResponse(path,status,text) {
     // Inspect rendered cards for publication, and the ENTIRE payload for leaks.
     projectCard:[...doc.querySelectorAll('article.project-card')].some(n=>n.textContent.includes('Synthetic Rehearsal Project')),
     streamedCard:[...doc.querySelectorAll('[hidden] article.project-card')].some(n=>n.textContent.includes('Synthetic Rehearsal Project')),
-    deliveredProject:text.includes('Synthetic Rehearsal Project'),draft:text.includes('Phase6C07A Draft Only')};
+    deliveredProject:text.includes('Synthetic Rehearsal Project'),
+    projectContent:/Synthetic Rehearsal Project|Synthetic summary|Sentetik ozet|Synthetic description|Sentetik aciklama/.test(text),
+    draft:text.includes('Phase6C07A Draft Only')};
   doc.defaultView.close();return result;
 }
 // Only public-cache metadata and booleans leave the container. Never serialize
@@ -125,9 +127,24 @@ export async function auditCachePublication({https,verify,safe,token,mutationHea
   const state=async(label,published)=>{
     const result=await measure(label);
     for(const row of result.rows){
+      if(mode==='secure' && row.path!=='/sitemap.xml') {
+        assert.match(row.control,/no-store/);assert.ok(!/s-maxage|stale-while-revalidate/.test(row.control));
+        const rsc=await https('frontend',row.path+'?_rsc',{headers:{rsc:'1'}});
+        safe(rsc.text);assert.match(rsc.headers['cache-control'],/no-store/);
+        const response=await https('frontend',row.path,{method:'HEAD'});
+        assert.match(response.headers['cdn-cache-control'],/no-store/);
+        assert.match(response.headers['vercel-cdn-cache-control'],/no-store/);
+        if(!published)assert.ok(!/Synthetic Rehearsal Project|Synthetic summary|Sentetik ozet|Synthetic description|Sentetik aciklama|Phase6C07A Draft Only/.test(rsc.text));
+        if(!published)assert.equal(row.projectContent,false,'Withdrawn summary/description/metadata delivered');
+      }
       check(label+' '+row.path+' excludes draft-only data',!row.draft);
       if(published)check(label+' '+row.path+' delivers published project markup',row.project||row.projectCard);
       else check(label+' '+row.path+' excludes unpublished project from entire payload',!row.deliveredProject);
+    }
+    if(mode==='secure') {
+      assert.equal(result.diagnostics.html.length,0,'Public HTML persisted');
+      assert.ok(!result.diagnostics.data.some(x=>x.tags?.some(t=>t.startsWith('portfolio:projects:'))),'Project DTO persisted');
+      assert.ok(result.diagnostics.data.some(x=>x.tags?.includes('portfolio:profile:en')&&x.revalidate===300),'Safe profile cache lost');
     }
     return result;
   };
@@ -136,10 +153,17 @@ export async function auditCachePublication({https,verify,safe,token,mutationHea
     check('authenticated refresh without CSRF denied',(await call('refresh','POST',{},true,false)).status===403);
     assert.equal((await call('refresh','POST',{})).status,200);
     await state('published-and-warmed',true);
+    if(mode==='secure') for(const lang of ['en','tr']) {
+      for(const suffix of ['', '/'+slug]) {
+        const r=await https('api','/api/projects'+suffix+'?lang='+lang);
+        assert.equal(r.status,200);assert.match(r.headers['cache-control'],/no-store/);
+      }
+    }
     await save({...original,isPublished:false,descriptionEn:'Phase6C07A Draft Only',descriptionTr:'Phase6C07A Draft Only'});
     await state('BFF-unpublish-immediate',false);
     for(const lang of ['en','tr']){
       const r=await https('api','/api/projects/'+slug+'?lang='+lang);check('API unpublished detail '+lang,r.status===404);
+      if(mode==='secure')assert.match(r.headers['cache-control'],/no-store/);
       const rsc=await https('frontend','/'+lang+'/projects/'+slug+'?_rsc',{headers:{rsc:'1'}});
       check('RSC unpublished detail '+lang,!rsc.text.includes('Synthetic Rehearsal Project')&&!rsc.text.includes('Phase6C07A Draft Only'));
     }
@@ -149,7 +173,10 @@ export async function auditCachePublication({https,verify,safe,token,mutationHea
     // Race-sensitive case: invalidate an already warmed published detail, then
     // fail the API before any public read can obtain its 404 tombstone.
     await save({...original,isPublished:false});await cacheControls.api(false);
-    try {await state('unpublish-outage-before-public-read',false);}finally {await cacheControls.api(true);}
+    try {
+      await state('unpublish-outage-before-public-read',false);
+      if(mode==='secure'){await cacheControls.restartFrontend();await state('unpublished-restart-while-offline',false);}
+    }finally {await cacheControls.api(true);}
     await cacheControls.restartFrontend();await state('unpublished-after-process-restart',false);
     const inbox=await call('contact-messages');assert.equal(inbox.status,200);assert.match(inbox.headers['cache-control'],/no-store/);
     const anonymous=await call('contact-messages','GET',undefined,false);
@@ -159,5 +186,9 @@ export async function auditCachePublication({https,verify,safe,token,mutationHea
     assert.equal((await call('refresh','POST',{})).status,200);
   }
   log(mode,{label:'publication-review-complete',findings});
+  if(mode==='secure') {
+    await state('restored-publication',true);
+    assert.equal(findings,0,'Publication confidentiality regression');
+  }
   console.log('Publication investigation finished with '+findings+' failed security observations (not silently treated as passes)');
 }

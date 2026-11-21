@@ -285,8 +285,8 @@ function cleanup(run) {
 
 async function main() {
   const [action, ...extra] = process.argv.slice(2);
-  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests'].includes(action), 'unknown rehearsal command');
-  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests'].includes(action)) requireTestProject();
+  requireIdentity(!extra.length && ['preflight','start','verify','cleanup','backend-tests','image-tests','cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests','https-cache-secure-tests'].includes(action), 'unknown rehearsal command');
+  if (['backend-tests', 'image-tests', 'cleanup-admin','database-recovery','frontend-tests','https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests','https-cache-secure-tests'].includes(action)) requireTestProject();
   const run = dockerClient();
   if (action === 'preflight') return preflight(run);
   if (action === 'verify') return inspectLive(run);
@@ -302,17 +302,17 @@ async function main() {
       const { rehearseDatabase } = await import('./database-recovery.mjs');
       await rehearseDatabase(run, () => inspectLive(run));
     }
-    else if (['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests'].includes(action)) {
+    else if (['https-tests','https-auth-tests','https-audit-tests','https-lifecycle-tests','https-rate-tests','https-bff-rate-tests','https-rate-review-tests','https-cache-cold-tests','https-cache-warm-tests','https-cache-publication-tests','https-cache-secure-tests'].includes(action)) {
       const { rehearseHttps } = await import('./https-rehearsal.mjs');
       const authenticate = (await import('./https-auth.mjs')).rehearseAuthentication;
       const audit = action === 'https-audit-tests' ? (await import('./https-audit.mjs')).auditAuthorization :
         action === 'https-lifecycle-tests' ? (await import('./https-lifecycle.mjs')).rehearseLifecycle :
         action === 'https-rate-tests' ? (await import('./https-rate.mjs')).auditRateLimits :
-        ['https-cache-warm-tests','https-cache-publication-tests'].includes(action) ? (await import('./https-cache-investigation.mjs')).auditCachePublication :
+        ['https-cache-warm-tests','https-cache-publication-tests','https-cache-secure-tests'].includes(action) ? (await import('./https-cache-investigation.mjs')).auditCachePublication :
         action === 'https-rate-review-tests' ? (await import('./https-rate-review.mjs')).auditRateReview :
         action === 'https-bff-rate-tests' ? (await import('./https-bff-rate.mjs')).auditBffRate : undefined;
       const auth = ['https-tests','https-cache-cold-tests'].includes(action) ? undefined : context => authenticate({ ...context, audit });
-      await rehearseHttps(run, (peers, paused = false) => paused ? inspectDocker(run, true, undefined, peers, true) : inspectLive(run, peers), (id, statement) => sql(run, id, statement, Boolean(auth)), auth, action === 'https-cache-cold-tests' ? 'cold' : action === 'https-cache-warm-tests' ? 'warm' : action === 'https-cache-publication-tests' ? 'publication' : undefined);
+      await rehearseHttps(run, (peers, paused = false) => paused ? inspectDocker(run, true, undefined, peers, true) : inspectLive(run, peers), (id, statement) => sql(run, id, statement, Boolean(auth)), auth, action === 'https-cache-cold-tests' ? 'cold' : action === 'https-cache-warm-tests' ? 'warm' : action === 'https-cache-publication-tests' ? 'publication' : action === 'https-cache-secure-tests' ? 'secure' : undefined);
     }
     else if (action === 'frontend-tests') {
       const { rehearseFrontend } = await import('./frontend-rehearsal.mjs');

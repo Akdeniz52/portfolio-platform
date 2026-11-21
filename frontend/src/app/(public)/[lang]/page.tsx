@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { isLocale, dictionaries } from "@/lib/i18n";
 import { publicMetadata, personSchema } from "@/lib/seo";
@@ -21,12 +22,13 @@ import {
   EducationSection,
   ContactSection,
 } from "@/components/home-sections";
-export const revalidate = 300;
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ lang: string }>;
 }) {
+  await connection();
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const settings = await optional(getPublicSettings(lang));
@@ -42,15 +44,14 @@ export async function generateMetadata({
     title: { absolute: title },
   };
 }
-// Generate on first visit; builds never require the API or database to be awake.
-export function generateStaticParams() {
-  return [];
-}
+// Project reads establish a request-time boundary; builds do not fetch projects.
+
 export default async function Home({
   params,
 }: {
   params: Promise<{ lang: string }>;
 }) {
+  await connection();
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const [profile, socials, skills, experiences, education, projects] =

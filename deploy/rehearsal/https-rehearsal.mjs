@@ -20,6 +20,21 @@ const proxyCommand = ['sh','-c','while [ ! -f /tmp/ready ]; do sleep 0.2; done; 
 const restartableFrontCommand = ['sh','-c','while [ ! -f /work/ready ]; do sleep 0.2; done; cd /work; if [ ! -f .next/BUILD_ID ]; then cp -a /app/node_modules /work/node_modules; node node_modules/next/dist/bin/next build || exit 1; fi; exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0 --port 3000'];
 const tcp = () => execFileSync('netstat.exe',['-ano','-p','tcp'],{encoding:'utf8',timeout:15000});
 
+export function rehearsalPeerIp(network,role) {
+  const offset={proxy:10,api:11,frontend:12}[role];assert.ok(offset,'Unknown HTTPS role');
+  const subnet=network.IPAM?.Config?.find(x=>/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x.Subnet))?.Subnet;
+  assert.ok(subnet,'Missing rehearsal IPv4 subnet');
+  const [base,prefix]=subnet.split('/');assert.ok(Number(prefix)>=8 && Number(prefix)<=28);
+  const octets=base.split('.').map(Number);assert.ok(octets.every(x=>x>=0&&x<=255));
+  assert.ok(octets[0]===10 || octets[0]===172&&octets[1]>=16&&octets[1]<=31 || octets[0]===192&&octets[1]===168);
+  const baseNumber=octets.reduce((n,x)=>n*256+x,0);
+  assert.equal(baseNumber%(2**(32-Number(prefix))),0,'Invalid subnet boundary');
+  const address=baseNumber+offset;
+  const ip=[24,16,8,0].map(shift=>(address>>>shift)&255).join('.');
+  assert.ok(!Object.values(network.Containers??{}).some(x=>x.IPv4Address?.split('/')[0]===ip),'Rehearsal IP occupied');
+  return ip;
+}
+
 export function assertHttpsPortsAvailable(snapshot) {
   for (const endpoint of Object.values(endpoints)) assert.equal(portListeners(snapshot,endpoint.port).length,0,'HTTPS port occupied');
 }
@@ -73,7 +88,9 @@ export async function rehearseHttps(run, inspect, sql, auth, cacheMode) {
     for (const [name,value] of Object.entries(settings)) env.set(name,value);
     const peer = {name:manifest.project+'-https-'+role, image:image.Id,labels,env:[...env].map(([k,v])=>k+'='+v),command,ports,readOnly,extraHosts};
     assert.equal(run(['ps','-a','--filter','name=^/'+peer.name+'$','--format','{{.ID}}']),'','Existing HTTPS resource');
-    peer.id = run(['container','create','--pull','never','--name',peer.name,'--network',manifest.network,
+    const assignedIp=rehearsalPeerIp(JSON.parse(run(['network','inspect',db.network]))[0],role);
+    peer.fixedIp=assignedIp;
+    peer.id = run(['container','create','--pull','never','--name',peer.name,'--network',manifest.network,'--ip',assignedIp,
       '--entrypoint',command[0],...(readOnly ? ['--read-only'] : []),'--tmpfs','/tmp',
       ...extraHosts.flatMap(value=>['--add-host',value]),
       ...Object.entries(labels).flatMap(([k,v])=>['--label',k+'='+v]),
@@ -88,6 +105,7 @@ export async function rehearseHttps(run, inspect, sql, auth, cacheMode) {
     const actual = inspectOne(peer.id);
     assert.equal(actual.NetworkSettings.Networks[manifest.network].NetworkID,db.network);
     peer.ip = actual.NetworkSettings.Networks[manifest.network].IPAddress;
+    assert.equal(peer.ip,peer.fixedIp,'Rehearsal IP changed on restart');
     verify();
   }
   function copy(peer,file,target) {
@@ -237,7 +255,7 @@ export async function rehearseHttps(run, inspect, sql, auth, cacheMode) {
     copy(front,join(workspace,'ready'),'/work/ready');
     console.log((reuse?'Reusing verified original offline build':'Building isolated Linux Next.js production frontend')+'; verified API '+(cacheMode==='cold'?'offline':'online'));
     await waitHttp(front,'/api/health');
-    if(cacheMode && cacheMode!=='publication') await measureCacheRecovery({https,verify,safe,controls:cacheControls});
+    if(cacheMode && !['publication','secure'].includes(cacheMode)) await measureCacheRecovery({https,verify,safe,controls:cacheControls});
     for (let n=0;n<30;n++) { try { if ((await https('api','/health')).status===200) break; } catch { if(n===29) throw new Error('TLS listener did not become ready'); } await delay(250); }
     await check('trusted TLS handshake and actual backend health/readiness',async()=>{
       for (const path of ['/health','/health/ready']) {

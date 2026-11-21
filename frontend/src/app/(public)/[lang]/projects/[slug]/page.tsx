@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { publicMetadata, projectSchema } from "@/lib/seo";
 import { StructuredData } from "@/components/structured-data";
@@ -10,12 +11,10 @@ import { isLocale, dictionaries } from "@/lib/i18n";
 import { safeUrl } from "@/lib/utils";
 import { ProjectCover, ProjectLinks } from "@/components/project-card";
 import { ContentState } from "@/components/content-state";
-export const revalidate = 300;
-export function generateStaticParams() {
-  return [];
-}
+
 type Props = { params: Promise<{ lang: string; slug: string }> };
 async function load(params: Props["params"]) {
+  await connection();
   const { lang, slug } = await params;
   if (
     !isLocale(lang) ||

@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { connection } from "next/server";
 import type { Locale } from "./i18n";
 import type {
   Profile,
@@ -24,9 +25,8 @@ export const contentTags = (resource: string, locale: Locale) => [
   `portfolio:${resource}:${locale}`,
 ];
 
-// Cache parsed successes, not rendered error fallbacks. During failed ISR revalidation,
-// unstable_cache preserves the previous successful value. A real 404 is a cached
-// tombstone so unpublished content does not remain visible indefinitely.
+// Only safe non-project content may retain a previous success during revalidation.
+// Project publication state and 404s are always read from the backend per request.
 async function get<T>(
   resource: string,
   locale: Locale,
@@ -36,16 +36,25 @@ async function get<T>(
   if (!base) throw new Error("API_INTERNAL_BASE_URL is required");
   const url = new URL(`/api/${resource}`, base);
   url.search = new URLSearchParams({ lang: locale, ...query }).toString();
+  const fetchValue = async (address: string): Promise<T | null> => {
+    const response = await fetch(address, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new ApiError(response.status);
+    return response.json() as Promise<T>;
+  };
+  // A no-store fetch inside unstable_cache still persists its parsed result.
+  // Publication authority must be read anew, including metadata and RSC renders.
+  if (resource === "projects" || resource.startsWith("projects/")) {
+    await connection();
+    const value = await fetchValue(url.toString());
+    if (value === null) throw new ApiError(404);
+    return value;
+  }
   const read = unstable_cache(
-    async (address: string): Promise<T | null> => {
-      const response = await fetch(address, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new ApiError(response.status);
-      return response.json() as Promise<T>;
-    },
+    fetchValue,
     ["public-content-v2-private-contact-removed", resource, locale],
     {
       revalidate: 300,
