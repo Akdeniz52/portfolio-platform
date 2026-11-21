@@ -10,7 +10,7 @@ import { rehearseDatabase } from './database-recovery.mjs';
 import { verifyHttpsPeer } from './https-identity.mjs';
 import { endpoints } from './https-proxy.mjs';
 import { createRateProbe, createConcurrentRateProbe } from './rate-probe.mjs';
-import { validateCacheMode, cacheDiagnosticsScript, measureCacheRecovery } from './https-cache-investigation.mjs';
+import { validateCacheMode, cacheDiagnosticsScript, measureCacheRecovery, verifyColdPublication } from './https-cache-investigation.mjs';
 
 const root = resolve(import.meta.dirname,'../..');
 const site = 'https://' + endpoints.frontend.host;
@@ -245,16 +245,18 @@ export async function rehearseHttps(run, inspect, sql, auth, cacheMode) {
       },
       diagnostics() {
         verify();const result=JSON.parse(run(['exec',front.id,'node','-e',cacheDiagnosticsScript]));
+        result.frontendStartedAt=inspectOne(front.id).State.StartedAt;
         const logs=run(['logs',backend.id]);
         result.publicApiRequests=(logs.match(/Request starting[^\r\n]*\/api\/(?:profile|projects|experiences|education|skills|social-links|public-settings)/g)??[]).length;
         return result;
       },
       query(statement) {verify();return sql(db.container,statement);},
     };
-    if(cacheMode==='cold') await cacheControls.api(false);
+    if(['cold','secure'].includes(cacheMode)) await cacheControls.api(false);
     copy(front,join(workspace,'ready'),'/work/ready');
-    console.log((reuse?'Reusing verified original offline build':'Building isolated Linux Next.js production frontend')+'; verified API '+(cacheMode==='cold'?'offline':'online'));
+    console.log((reuse?'Reusing verified original offline build':'Building isolated Linux Next.js production frontend')+'; verified API '+(['cold','secure'].includes(cacheMode)?'offline':'online'));
     await waitHttp(front,'/api/health');
+    if(cacheMode==='secure')await verifyColdPublication({https,verify,safe,controls:cacheControls});
     if(cacheMode && !['publication','secure'].includes(cacheMode)) await measureCacheRecovery({https,verify,safe,controls:cacheControls});
     for (let n=0;n<30;n++) { try { if ((await https('api','/health')).status===200) break; } catch { if(n===29) throw new Error('TLS listener did not become ready'); } await delay(250); }
     await check('trusted TLS handshake and actual backend health/readiness',async()=>{

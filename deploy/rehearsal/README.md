@@ -317,6 +317,11 @@ artifacts for absent project DTOs/HTML and retained 300-second profile entries.
 The 6C-07B-2B extension also checks three parallel sitemap reads per state:
 valid XML/current EN/TR URLs on 200, generic location-free 503 on outage,
 no-store browser/CDN headers, and recovery without rebuilding.
+The 6C-07B-2C extension starts this secure run with the API offline during a
+fresh build and first runtime reads, including a second offline frontend process
+and recovery without a frontend restart. Warm lifecycle states additionally test
+concurrent conditional and RSC/prefetch requests and recovery before restart.
+Sequential processes share local artifacts; this does not simulate Vercel edges.
 
 ## Independent rate-limit review (6C-06B-3)
 

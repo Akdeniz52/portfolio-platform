@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateCacheMode,classifyResponse,cacheDiagnosticsScript} from './https-cache-investigation.mjs';
+import {validateCacheMode,classifyResponse,cacheDiagnosticsScript,assertPublicationResponse} from './https-cache-investigation.mjs';
+test('fresh withdrawn boundary rejects stale content, URL metadata, shared cache and 304 reuse',()=>{
+  const response=text=>({status:200,headers:{'cache-control':'private, no-store'},text});
+  assert.doesNotThrow(()=>assertPublicationResponse('/en',response('<main>Unavailable</main>'),false));
+  // Caller-supplied routing context may echo the slug without disclosing data.
+  assert.doesNotThrow(()=>assertPublicationResponse('/en',response('<script>rehearsal-project</script>'),false));
+  const navigation='<header class="site-header"><div class="header-tools"><a class="locale-switch" hreflang="tr" href="/tr/projects/rehearsal-project">EN/TR</a></div></header>';
+  assert.doesNotThrow(()=>assertPublicationResponse('/en/projects/rehearsal-project',response(navigation),false));
+  assert.throws(()=>assertPublicationResponse('/en',response(navigation),false));
+  assert.throws(()=>assertPublicationResponse('/en/projects/rehearsal-project',response(navigation.replace('header-tools','project-card')),false));
+  for(const text of ['Synthetic description','<a href="/en/projects/rehearsal-project">Link</a>',
+    '<link rel="canonical" href="https://portfolio.example.invalid/en/projects/rehearsal-project">',
+    '<script type="application/ld+json">{"url":"/tr/projects/rehearsal-project"}</script>'])
+    assert.throws(()=>assertPublicationResponse('/en',response(text),false));
+  assert.throws(()=>assertPublicationResponse('/en',{...response(''),status:304},false));
+  assert.throws(()=>assertPublicationResponse('/en',{...response(''),headers:{'cache-control':'public, s-maxage=300'}},false));
+  assert.throws(()=>assertPublicationResponse('/sitemap.xml',{...response('Error'),status:500},false));
+  assert.doesNotThrow(()=>assertPublicationResponse('/sitemap.xml',{...response('Sitemap temporarily unavailable'),status:503},false));
+});
 test('cache investigation has no arbitrary environment or development mode',()=>{
   for(const mode of [undefined,'cold','warm','publication','secure'])validateCacheMode(mode);
   for(const mode of ['development','skip-guard','http://localhost:3000',''])assert.throws(()=>validateCacheMode(mode));
