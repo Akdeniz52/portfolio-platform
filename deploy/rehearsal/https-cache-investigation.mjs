@@ -126,6 +126,22 @@ export async function auditCachePublication({https,verify,safe,token,mutationHea
   };
   const state=async(label,published)=>{
     const result=await measure(label);
+    if(mode==='secure') {
+      // Parallel warm reads must observe the same current publication authority.
+      const responses=await Promise.all(Array.from({length:3},()=>https('frontend','/sitemap.xml')));
+      for(const r of responses) {
+        safe(r.text);assert.equal(r.status,result.rows[0].apiStatus===200?200:503);
+        assert.equal(r.headers['cache-control'],'no-store');
+        assert.equal(r.headers['cdn-cache-control'],'no-store');
+        assert.equal(r.headers['vercel-cdn-cache-control'],'no-store');
+        if(r.status===200) {
+          assert.match(r.headers['content-type'],/application\/xml/);
+          const doc=new JSDOM(r.text,{contentType:'application/xml'});
+          assert.equal(doc.window.document.documentElement.localName,'urlset');doc.window.close();
+          for(const lang of ['en','tr'])assert.equal(r.text.includes('/'+lang+'/projects/'+slug+'</loc>'),published);
+        } else assert.equal(r.text,'Sitemap temporarily unavailable');
+      }
+    }
     for(const row of result.rows){
       if(mode==='secure' && row.path!=='/sitemap.xml') {
         assert.match(row.control,/no-store/);assert.ok(!/s-maxage|stale-while-revalidate/.test(row.control));

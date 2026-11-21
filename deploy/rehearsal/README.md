@@ -314,7 +314,9 @@ the same explicit project, fresh guarded database and current API image. It
 enforces zero publication findings, checks HTML/RSC/HEAD no-store headers,
 restarts the frontend while the API is offline, and inspects runtime cache
 artifacts for absent project DTOs/HTML and retained 300-second profile entries.
-The sitemap's existing outage 500 is observed but its remediation is deferred.
+The 6C-07B-2B extension also checks three parallel sitemap reads per state:
+valid XML/current EN/TR URLs on 200, generic location-free 503 on outage,
+no-store browser/CDN headers, and recovery without rebuilding.
 
 ## Independent rate-limit review (6C-06B-3)
 
