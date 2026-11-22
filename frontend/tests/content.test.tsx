@@ -7,7 +7,10 @@ import {
   formatExperienceRange,
   switchLocalePath,
 } from "@/lib/i18n";
-import { ExperienceTimeline } from "@/components/home-sections";
+import {
+  EducationSection,
+  ExperienceTimeline,
+} from "@/components/home-sections";
 import { projectQuery, projectsHref } from "@/lib/project-query";
 import { safeUrl } from "@/lib/utils";
 import type { Project } from "@/lib/models";
@@ -33,6 +36,35 @@ const project: Project = {
   technologies: ["C#"],
 };
 describe("localized content", () => {
+  it.each([
+    ["en", "Computer Engineering"],
+    ["tr", "Bilgisayar Mühendisliği"],
+  ] as const)(
+    "renders confirmed education years without month/day in %s",
+    (locale, fieldOfStudy) => {
+      render(
+        <EducationSection
+          locale={locale}
+          education={[
+            {
+              id: "00000000-0000-0000-0000-000000000020",
+              institution: "Mersin University",
+              degree:
+                locale === "en" ? "Undergraduate studies" : "Lisans eğitimi",
+              fieldOfStudy,
+              startDate: "2021-01-01",
+              endDate: "2026-01-01",
+              datePrecision: "year",
+              gpa: 3.54,
+            },
+          ]}
+        />,
+      );
+      expect(screen.getByText("2021 – 2026")).toBeInTheDocument();
+      expect(screen.getByText(fieldOfStudy)).toBeInTheDocument();
+    },
+  );
+
   it.each([
     ["en", "Software Developer", "Nov 2025 – Jun 2026"],
     ["tr", "Yazılım Geliştirici", "Kasım 2025 – Haziran 2026"],

@@ -6,6 +6,23 @@ namespace Portfolio.Tests;
 public sealed class MersinSeedTests
 {
     [Fact]
+    public void ConfirmedEducationYearPreservesIdentityAndDatePrecision()
+    {
+        var entry = PortfolioSeeder.CreateMersinEducation();
+        Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000020"), entry.Id);
+        Assert.Equal("Mersin University", entry.Institution);
+        Assert.Equal("Computer Engineering", entry.FieldOfStudyEn);
+        Assert.Equal("Bilgisayar Mühendisliği", entry.FieldOfStudyTr);
+        Assert.Equal(new DateOnly(2021, 1, 1), entry.StartDate);
+        Assert.Equal(new DateOnly(2026, 1, 1), entry.EndDate);
+        Assert.Equal("year", entry.DatePrecision);
+        Assert.Equal("Undergraduate studies", entry.DegreeEn);
+        Assert.Equal("Lisans eğitimi", entry.DegreeTr);
+        Assert.Equal(3.54m, entry.GPA);
+        Assert.True(entry.IsPublished);
+    }
+
+    [Fact]
     public void ConfirmedContentKeepsStableIdentityAndMonthDates()
     {
         var entry = PortfolioSeeder.CreateMersinExperience();

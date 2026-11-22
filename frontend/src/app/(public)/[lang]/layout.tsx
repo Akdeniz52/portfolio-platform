@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import "@fontsource-variable/manrope";
 import "../../globals.css";
+import "../premium-dark.css";
 import { Providers } from "@/components/providers";
 import { Navigation } from "@/components/navigation";
 import { Footer } from "@/components/footer";
@@ -53,7 +54,7 @@ export default async function Layout({
   ]);
   return (
     <html lang={lang} suppressHydrationWarning>
-      <body>
+      <body className="premium-dark">
         <Providers>
           <a href="#main-content" className="skip-link">
             {dictionaries[lang].skip}

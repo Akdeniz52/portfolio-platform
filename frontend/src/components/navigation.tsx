@@ -52,10 +52,10 @@ export function Navigation({ locale }: { locale: Locale }) {
           aria-label="Abdullah Akdeniz"
         >
           <span className="brand-symbol">
-            a<span>k.</span>
+            ak<span className="brand-dot">.</span>
           </span>
           <span className="brand-name">
-            abdullah akdeniz<span> / </span>
+            <span>/</span> Abdullah Akdeniz
           </span>
         </Link>
         <nav className="desktop-nav" aria-label={t.mainNav}>

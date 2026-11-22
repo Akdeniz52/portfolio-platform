@@ -16,6 +16,14 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
         DescriptionTr = "Akademik ortamda kurumsal BT ve yazılım desteği ile teknik sorunların çözümüne katkıda bulundum."
     };
 
+    public static Education CreateMersinEducation() => new()
+    {
+        Id = Id(20), Institution = "Mersin University", DegreeEn = "Undergraduate studies", DegreeTr = "Lisans eğitimi",
+        FieldOfStudyEn = "Computer Engineering", FieldOfStudyTr = "Bilgisayar Mühendisliği",
+        // Year-precision storage: retain the existing month/day placeholders, not enrollment/graduation dates.
+        StartDate = new(2021, 1, 1), EndDate = new(2026, 1, 1), DatePrecision = "year", GPA = 3.54m, IsPublished = true
+    };
+
     public async Task SeedAsync(CancellationToken ct)
     {
         // No migrations here. A missing schema fails rather than silently changing it.
@@ -47,12 +55,7 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
             DescriptionTr = "HTML, CSS ve JavaScript kullanarak frontend geliştirme ve web arayüzü iyileştirme çalışmalarına destek verdim. Frontend/backend entegrasyonu, PostgreSQL yedekleme işlemleri ve batch betikleriyle otomasyon çalışmalarına katıldım."
         });
         await Add(CreateMersinExperience());
-        await Add(new Education
-        {
-            Id = Id(20), Institution = "Mersin University", DegreeEn = "Undergraduate studies", DegreeTr = "Lisans eğitimi",
-            FieldOfStudyEn = "Computer Engineering", FieldOfStudyTr = "Bilgisayar Mühendisliği",
-            StartDate = new(2022, 1, 1), EndDate = new(2026, 1, 1), DatePrecision = "year", GPA = 3.54m, IsPublished = true
-        });
+        await Add(CreateMersinEducation());
 
         var categories = new (int Id, string En, string Tr, string[] Skills)[]
         {

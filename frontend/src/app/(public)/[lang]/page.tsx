@@ -71,10 +71,10 @@ export default async function Home({
         />
       )}
       <Hero locale={lang} profile={profile} socials={socials ?? []} />
+      <ProjectsPreview locale={lang} projects={projects} />
       <About locale={lang} profile={profile} />
       <Skills locale={lang} categories={skills} />
       <ExperienceTimeline locale={lang} experiences={experiences} />
-      <ProjectsPreview locale={lang} projects={projects} />
       <EducationSection locale={lang} education={education} />
       <ContactSection locale={lang} socials={socials ?? []} />
     </main>

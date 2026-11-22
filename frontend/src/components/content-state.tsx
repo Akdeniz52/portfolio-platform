@@ -35,7 +35,8 @@ export function SectionHeading({
   return (
     <div className="section-heading">
       <p className="eyebrow">
-        <span>{number}</span> {label}
+        <span className="tiny-line" aria-hidden="true" />
+        <span className="eyebrow-index">{number}</span> {label}
       </p>
       <h2>{title}</h2>
       {description && <p className="section-description">{description}</p>}

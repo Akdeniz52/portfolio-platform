@@ -1,69 +1,40 @@
-import {
-  Braces,
-  Database,
-  Layers3,
-  ArrowDown,
-  ArrowUpRight,
-} from "lucide-react";
+import { Braces, Database, Monitor } from "lucide-react";
 import type { Dictionary } from "@/lib/i18n";
+
 export function ArchitectureVisual({ t }: { t: Dictionary }) {
   return (
-    <div className="architecture-art" role="img" aria-label={t.illustration}>
-      <div className="art-top">
-        <span className="micro-label">{t.system}</span>
-        <ArrowUpRight size={18} />
-      </div>
-      <div className="architecture-stack" aria-hidden="true">
-        <div className="architecture-node node-interface">
-          <div className="node-icon">
-            <Layers3 size={24} />
-          </div>
+    <div
+      className="layered-architecture"
+      role="img"
+      aria-label={t.illustration}
+    >
+      <div className="architecture-scene" aria-hidden="true">
+        <div className="architecture-atmosphere" />
+        <div className="stack-panel stack-frontend">
+          <Monitor />
           <div>
-            <span className="micro-label">01 / {t.interface}</span>
             <strong>Frontend</strong>
+            <span>Next.js · React · TypeScript</span>
           </div>
-          <span className="node-dots">···</span>
         </div>
-        <div className="architecture-connector">
-          <span />
-          <ArrowDown size={14} />
-          <span />
-        </div>
-        <div className="architecture-node node-api">
-          <div className="node-icon">
-            <Braces size={27} />
-          </div>
+        <div className="stack-connection connection-first" />
+        <div className="stack-panel stack-backend">
+          <Braces />
           <div>
-            <span className="micro-label">02 / {t.logic}</span>
             <strong>Backend API</strong>
+            <span>ASP.NET Core · REST · C#</span>
           </div>
-          <span className="node-status" />
         </div>
-        <div className="architecture-connector">
-          <span />
-          <ArrowDown size={14} />
-          <span />
-        </div>
-        <div className="architecture-node node-data">
-          <div className="node-icon">
-            <Database size={24} />
-          </div>
+        <div className="stack-connection connection-second" />
+        <div className="stack-panel stack-database">
+          <Database />
           <div>
-            <span className="micro-label">03 / {t.data}</span>
             <strong>{t.data}</strong>
-          </div>
-          <div className="data-lines">
-            <i />
-            <i />
-            <i />
+            <span>PostgreSQL · SQL</span>
           </div>
         </div>
       </div>
-      <div className="art-bottom">
-        <span className="art-cross">+</span>
-        <span>{t.systemNote}</span>
-        <span className="art-cross">+</span>
-      </div>
+      <p>{t.systemNote}</p>
     </div>
   );
 }

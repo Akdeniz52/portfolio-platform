@@ -1,12 +1,10 @@
 import Link from "next/link";
 import {
-  ArrowDown,
   ArrowUpRight,
   Braces,
   Code2,
   Database,
   GraduationCap,
-  Plus,
   Terminal,
   Workflow,
 } from "lucide-react";
@@ -29,7 +27,7 @@ import { safeUrl } from "@/lib/utils";
 import { ArchitectureVisual } from "./architecture-visual";
 import { ContentState, SectionHeading } from "./content-state";
 import { ContactForm } from "./contact-form";
-import { ProjectCard } from "./project-card";
+import { SelectedWork } from "./selected-work";
 import { Reveal } from "./reveal";
 import { SocialLinks } from "./social-links";
 import { Button } from "./ui/button";
@@ -54,7 +52,6 @@ export function Hero({
         {profile ? (
           <>
             <h1>
-              <span className="hero-greeting">{t.hello}</span>
               <span className="hero-name">
                 {profile.fullName}
                 <span className="accent-dot">.</span>
@@ -96,11 +93,6 @@ export function Hero({
         )}
       </div>
       <ArchitectureVisual t={t} />
-      <a className="hero-scroll" href="#about">
-        <ArrowDown size={16} />
-        {t.scroll}
-        <span>01 — 06</span>
-      </a>
     </section>
   );
 }
@@ -144,45 +136,46 @@ export function Skills({
 }) {
   const t = dictionaries[locale];
   return (
-    <section id="skills" className="section section-tinted">
-      <div className="container">
-        <Reveal>
-          <SectionHeading
-            number="02"
-            label={t.skillsLabel}
-            title={t.skills}
-            description={t.skillsIntro}
-          />
-        </Reveal>
-        {categories?.length ? (
-          <div className="skills-grid">
-            {categories.map((category, index) => {
-              const Icon = skillIcons[index % skillIcons.length];
-              return (
-                <Reveal
-                  className={`skill-card skill-${index}`}
-                  key={category.id}
-                >
-                  <div className="skill-card-top">
-                    <Icon size={24} strokeWidth={1.5} />
-                    <span className="micro-label">
-                      {String(index + 1).padStart(2, "0")}
+    <section id="skills" className="section container skills-section">
+      <Reveal>
+        <SectionHeading
+          number="02"
+          label={t.skillsLabel}
+          title={t.skills}
+          description={t.skillsIntro}
+        />
+      </Reveal>
+      {categories?.length ? (
+        <ol className="skills-list">
+          {categories.map((category, index) => {
+            const Icon = skillIcons[index % skillIcons.length];
+            return (
+              <li key={category.id} className={`skill-row skill-${index}`}>
+                <Reveal className="skill-row-inner">
+                  <div className="skill-row-head">
+                    <span className="skill-icon" aria-hidden="true">
+                      <Icon size={20} strokeWidth={1.5} />
                     </span>
+                    <div>
+                      <span className="micro-label">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <h3>{category.name}</h3>
+                    </div>
                   </div>
-                  <h3>{category.name}</h3>
                   <ul className="skill-list">
                     {category.skills.map((skill) => (
                       <li key={skill.id}>{skill.name}</li>
                     ))}
                   </ul>
                 </Reveal>
-              );
-            })}
-          </div>
-        ) : (
-          <ContentState locale={locale} empty={categories !== null} />
-        )}
-      </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <ContentState locale={locale} empty={categories !== null} />
+      )}
     </section>
   );
 }
@@ -195,7 +188,7 @@ export function ExperienceTimeline({
 }) {
   const t = dictionaries[locale];
   return (
-    <section id="experience" className="section container">
+    <section id="experience" className="section container experience-section">
       <Reveal>
         <SectionHeading
           number="03"
@@ -205,30 +198,27 @@ export function ExperienceTimeline({
         />
       </Reveal>
       {experiences?.length ? (
-        <div className="timeline">
+        <ol className="experience-list">
           {experiences.map((experience, index) => (
-            <Reveal key={experience.id}>
-              <details className="experience-item" open={index === 0}>
-                <summary>
-                  <span className="timeline-index">
+            <li key={experience.id} className="experience-row">
+              <Reveal className="experience-row-inner">
+                <div className="experience-meta">
+                  <span className="experience-index" aria-hidden="true">
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className="experience-title">
-                    <strong>{experience.company}</strong>
-                    <span>{experience.position}</span>
-                  </span>
-                  <span className="experience-date">
+                  <p className="experience-date">
                     {formatExperienceRange(
                       experience.startDate,
                       experience.endDate,
                       experience.isCurrent,
                       locale,
                     )}
-                  </span>
-                  <Plus className="expand-icon" size={20} />
-                </summary>
-                <div className="experience-body">
-                  <p>{experience.description}</p>
+                  </p>
+                </div>
+                <div className="experience-content">
+                  <h3 className="experience-org">{experience.company}</h3>
+                  <p className="experience-role">{experience.position}</p>
+                  <p className="experience-desc">{experience.description}</p>
                   {experience.technologies.length > 0 && (
                     <ul className="tags">
                       {experience.technologies.map((tech) => (
@@ -237,10 +227,10 @@ export function ExperienceTimeline({
                     </ul>
                   )}
                 </div>
-              </details>
-            </Reveal>
+              </Reveal>
+            </li>
           ))}
-        </div>
+        </ol>
       ) : (
         <ContentState locale={locale} empty={experiences !== null} />
       )}
@@ -254,38 +244,7 @@ export function ProjectsPreview({
   locale: Locale;
   projects: Page<Project> | null;
 }) {
-  const t = dictionaries[locale];
-  return (
-    <section id="projects" className="section section-tinted">
-      <div className="container">
-        <Reveal className="section-heading-row">
-          <SectionHeading
-            number="04"
-            label={t.projectsLabel}
-            title={t.projects}
-            description={t.projectsIntro}
-          />
-          <Button variant="outline" asChild>
-            <Link href={`/${locale}/projects`}>
-              {t.allProjects}
-              <ArrowUpRight size={18} />
-            </Link>
-          </Button>
-        </Reveal>
-        {projects?.items.length ? (
-          <div className="projects-grid">
-            {projects.items.map((project, index) => (
-              <Reveal key={project.id}>
-                <ProjectCard project={project} locale={locale} index={index} />
-              </Reveal>
-            ))}
-          </div>
-        ) : (
-          <ContentState locale={locale} empty={projects !== null} />
-        )}
-      </div>
-    </section>
-  );
+  return <SelectedWork locale={locale} projects={projects} />;
 }
 export function EducationSection({
   locale,
@@ -299,24 +258,26 @@ export function EducationSection({
     <section className="section container education-section">
       <Reveal>
         <SectionHeading
-          number="05"
+          number="04"
           label={t.educationLabel}
           title={t.education}
         />
       </Reveal>
-      <div>
+      <div className="education-list">
         {education?.length ? (
           education.map((item) => (
             <Reveal className="education-card" key={item.id}>
-              <GraduationCap size={32} strokeWidth={1.3} />
-              <div>
-                <p className="micro-label">
+              <span className="education-icon" aria-hidden="true">
+                <GraduationCap size={24} strokeWidth={1.5} />
+              </span>
+              <div className="education-copy">
+                <p className="education-date">
                   {formatDate(item.startDate, locale, item.datePrecision)}
                   {item.endDate &&
-                    ` — ${formatDate(item.endDate, locale, item.datePrecision)}`}
+                    ` – ${formatDate(item.endDate, locale, item.datePrecision)}`}
                 </p>
                 <h3>{item.institution}</h3>
-                <p>{item.fieldOfStudy}</p>
+                <p className="education-field">{item.fieldOfStudy}</p>
                 <p className="education-degree">{item.degree}</p>
               </div>
             </Reveal>
@@ -341,7 +302,7 @@ export function ContactSection({
       <div className="container contact-grid">
         <Reveal className="contact-intro">
           <SectionHeading
-            number="06"
+            number="05"
             label={t.contactLabel}
             title={t.contact}
             description={t.contactIntro}
