@@ -2,7 +2,48 @@
 
 **Phase 6B · 12 Kasım 2026 · Türkçe.** Bu belge sahibinin ileride kendisinin yapacağı işlemleri anlatır. Buradaki push, hesap/kaynak oluşturma, deployment, migration, seed, admin ve CI etkinleştirme işlemleri **uygulanmadı**. Phase 6C başlamadı. Komutların belgelenmesi, çalıştırıldıkları anlamına gelmez.
 
-Kaynaklar: mevcut `abeade4` kod tabanı, [mimari kararları](DEPLOYMENT_ARCHITECTURE.md), [tarihsel 6A sonuçları](PHASE_6A_VERIFICATION.md), [6B belge doğrulaması](PHASE_6B_VERIFICATION.md). Gerçek cloud HTTPS/proxy, IP rate limiting, cold start ve dağıtık cache henüz doğrulanmadı. HMR, Firefox/WebKit/manuel erişilebilirlik, ölçülmemiş Core Web Vitals ve sekiz orta seviye development advisory açık kalır.
+22 Kasım 2026 kaynak uzlaştırması: V1 uygulama tabanı `92a350bd3329e6cda181dfcac79c72d776e2cb93`; [mimari kararları](DEPLOYMENT_ARCHITECTURE.md), [6A](PHASE_6A_VERIFICATION.md), [6B](PHASE_6B_VERIFICATION.md), [rate-limit incelemesi](PHASE_6C_06B_3_REVIEW.md) ve [entegre cache kanıtı](PHASE_6C_07B_2C_VERIFICATION.md). Yerel production kanıtları gerçek Vercel/Render ingress, cold start veya dağıtık CDN davranışını doğrulamaz. HMR, eksik manuel browser/a11y, ölçülmemiş CWV ve tarihsel development advisory kayıtları ayrı sınırlardır.
+
+## 0. V1 adayını mevcut çalışmadan ayırma
+
+Owner ilk V1 kapsamından altı bekleyen dosyayı çıkardı: Mersin seed/test,
+public layout/global CSS/PointerGlow ve development-generated next-env farkı.
+Dosyalar silinmez veya stash/reset edilmez. Untracked 6C-08 readiness raporu da
+ana çalışma ağacında korunur; o raporun kapsam önerisi yerine bu seçim geçerlidir.
+
+Hazırlanan detached worktree: repository köküne göre
+`.local/releases/v1-92a350b`. İçinde yalnız baseline'ın 257 tracked dosyası var;
+private env, node_modules, build çıktısı veya WIP kopyalanmadı. Bu bölümün güncel
+rehberini ana depodan okuyun; detached aday kendi tarihsel belgelerini içerir.
+Dokümantasyon commit'i uygulama adayının kimliğini değiştirmez.
+
+Owner PowerShell'de **ana repository kökünden**, herhangi bir build öncesi:
+
+```powershell
+$v1Baseline = '92a350bd3329e6cda181dfcac79c72d776e2cb93'
+$v1Candidate = Join-Path (Get-Location) '.local/releases/v1-92a350b'
+git -C $v1Candidate rev-parse HEAD
+git -C $v1Candidate status --porcelain=v1 --untracked-files=all
+if ((git -C $v1Candidate rev-parse HEAD) -cne $v1Baseline) { throw 'Yanlış aday commit' }
+if (git -C $v1Candidate status --porcelain=v1 --untracked-files=all) { throw 'Aday çalışma ağacı temiz değil' }
+git -C $v1Candidate symbolic-ref -q HEAD
+if ($LASTEXITCODE -ne 1) { throw 'Detached HEAD bekleniyordu' }
+# Beklenenler: tam hash yukarıdakiyle aynı; status boş;
+# symbolic-ref çıktı yok / exit 1 = detached (bu komutta beklenen sonuç).
+```
+
+Hash/status farklıysa durun; owner'ın WIP ağacını taşımayın. Worktree zaten
+hazırdır, komutu tekrar oluşturmayın. Yeni konum gerekirse ancak boş ve doğrulanmış
+hedefte `git worktree add --detach <yeni-hedef> <tam-baseline-hash>` kullanılır;
+`--force`, branch switch, reset veya otomatik cleanup yok. `.local` ignored'dur
+ama aday repository dosyaları Git worktree üzerinden baseline'a bağlıdır.
+
+**Build yapılmadı.** Önceki yerel provalar korunmuş WIP'li snapshot içeriyordu;
+bu temiz adayın production build'i geçmiş sayılmaz. Owner daha sonra onayladığında
+kurulum/build işlemlerini bu adaydan yürütür ve artifact'in commit'ini kaydeder.
+GitHub'a yalnız seçili commit'lerin yayınlandığını, Render/Vercel'in de tam bu
+commit'i seçtiğini kontrol eder; otomatik main HEAD seçimi farklı dokümantasyon
+commit'i seçebilir. Hesap/remote/push/deployment işlemleri burada yapılmadı.
 
 ## 1. Nasıl kullanılmalı ve hangi araçlar gerekli?
 
@@ -113,6 +154,13 @@ Origin varsa add satırını atlayın; owner/repo/host'u inceleyin, otomatik de�
 Başlangıç: tek API için direct Neon endpoint + mevcut Npgsql havuzu. Pooled endpoint PgBouncer ekler; migration/backup'ta direct kullanın. [Neon .NET](https://neon.com/docs/guides/dotnet-npgsql), [pooler kısıtları](https://neon.com/docs/connect/connection-pooling).
 
 [Gerçek template](../deploy/render/.env.example): `SSL Mode=VerifyFull;Channel Binding=Require`; max pool 10/min 0, idle 60 sn, pruning 10 sn, connect 15 sn/command 30 sn; error detail/parameter loglaması kapalı. Bunlar uygulama tercihidir, provider kotası değil. Npgsql key/value biçimi ister; `postgresql://...` URI'sini doğrudan yapıştırmayın. .NET formatı yoksa URI bileşenlerini ayrı decode ederek `NpgsqlConnectionStringBuilder` özelliklerine atayın; builder parola içindeki `;`/tırnakları kaçırır. Ham password string birleştirmesi veya dönüştürülen değeri loglamak güvenli değildir.
+
+Bu iki TLS seçeneği production template tercihidir; uygulama local PostgreSQL
+için TLS'siz bağlantıya da izin verdiğinden startup guard'ın sertifikayı doğruladığı
+varsayılmaz. Owner gerçek Neon hostname/CA doğrulamasını korur; hata halinde
+sertifika kontrolünü kapatmaz. libpq `sslmode=verify-full` / `channel_binding`,
+Npgsql ise `SSL Mode=VerifyFull` / `Channel Binding=Require` adlarını kullanır;
+araç biçimleri karıştırılmaz. [Güncel Neon güvenli bağlantı belgesi](https://neon.com/docs/connect/connect-securely).
 
 ### 5.2 Yeni özel PowerShell terminali: dış bağlantı, sadece owner
 
@@ -270,13 +318,16 @@ Template'ler kendiliğinden yüklenmez; değerleri sahibi provider Environment V
 | `API_INTERNAL_BASE_URL` | Vercel | Server fetch/BFF | Hayır; server env | Build preflight + runtime | Render HTTPS URL | `https://YOUR-API.onrender.com` | SSR/BFF |
 | `NEXT_PUBLIC_API_BASE_URL` | Vercel/browser | Contact hedefi | **Public** | Build'de JS'e gömülü | Aynı Render URL | `https://YOUR-API.onrender.com` | Network contact URL |
 | `ADMIN_GATEWAY_KEY` | Vercel | API gateway eşleşmesi | **Evet, server-only** | Build preflight + runtime | Aynı gateway kaydı | `<aynı secret>` | Login; browser'da yok |
+| `ADMIN_CLIENT_INGRESS` | Vercel BFF | Güvenilir client attribution seçimi | Hayır | Build preflight + runtime | Önce `unknown`; doğrulanmış gerçek Vercel Production için `vercel` | `unknown` | §11.3; header spoofing/gerçek ingress kontrolü |
+| `VERCEL`, `VERCEL_ENV` | Vercel | Platform tarafından sağlanan bağlam | Hayır | Build/runtime | Vercel sağlar; owner Vercel taklidi yapmaz | `<platform>` | `vercel` modu `1` / `production` bekler; tek başına güven kanıtı değildir |
+| `ForwardedProxy__KnownProxies__0`, `ForwardedProxy__AllowedHosts__0` | Render API | İsteğe bağlı dar forwarding güveni | Hayır | Runtime | Yalnız doğrulanmış exact peer IP ve DNS host; ek kayıtlar numaralı | `<doğrulanmış IP/host>` | İkisi birlikte; varsayılan kapalı; §11.3 |
 | `NEXT_TELEMETRY_DISABLED` | Vercel/yerel | Opsiyonel telemetry | Hayır | Build/runtime | Owner tercihi | `1` | Build ayarı |
 
 `AdminGateway__Key` ve `ADMIN_GATEWAY_KEY` aynı secret'ın framework'e göre iki ismidir. Owner parola yöneticisinin kriptografik generator'ıyla en az **64 rastgele alfanumerik karakter** üretip tek özel kayıttan iki panele girer. Burada gerçek secret üretilmedi. DB, admin parolası ve gateway ayrı değerlerdir; boşluk/yeni satır eklemeyin. Secret'ları kaynak, screenshot, chat veya komut literal'ine yazmayın.
 
 Vercel kapsamı **Production**. Preview/Development'a production secret taşımayın; preview ayrı DB/API/origin ve anahtar ister. Eksik env ile preview build'in durması, preflight'ı kaldırma gerekçesi değildir. `NEXT_PUBLIC_` gizleme değil **browser'a açma** işaretidir. Değiştiğinde yeniden build/deploy gerekir; browser cache temizliği yeterli değil. Vercel server env değişiklikleri de yeni deployment ister; Render runtime env sonrası redeploy/restart+health kontrolü gerekir. [Vercel env](https://vercel.com/docs/environment-variables).
 
-JWT signing, cookie encryption, revalidation secret veya özel trusted-proxy değişkeni bu uygulamada yok; uydurmayın. [Frontend template](../deploy/vercel/.env.example) ve [backend template](../deploy/render/.env.example) gerçek kontrattır; local `.env.example` production ayarı değildir.
+JWT signing, cookie encryption veya ayrı revalidation secret yoktur; uydurmayın. [Frontend template](../deploy/vercel/.env.example) ve [backend template](../deploy/render/.env.example) kaynak kontratıyla okunur; local `.env.example` production ayarı değildir. Frontend template'indeki `ADMIN_CLIENT_INGRESS=vercel` koşullu örnektir: gerçek ingress doğrulanana kadar owner `unknown` seçer veya değişkeni atlar. `rehearsal` modu/public key proof header'ı production'a taşınmaz; build guard buna izin vermez. `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` ile otomatik güven açılmaz; uygulama bunu reddeder.
 
 ## 9. Render backend: owner'ın Docker deployment'ı
 
@@ -387,9 +438,81 @@ Identity parola hash'leri ve rastgele 256-bit token'ın SHA-256 hash'i PostgreSQ
 
 Cookie: `__Host-portfolio-admin`, Secure, HttpOnly, SameSite=Strict, Path=/, Domain yok. HTTPS provider'da sonlanır; BFF cookie/CSRF kararını açık `ADMIN_APP_ORIGIN` üzerinden verir. Mutation exact Origin, JSON, `X-Admin-Request: 1` ve uygun fetch-site gerektirir. Private/no-store, noindex ve iframe denial korunur. Cookie/token değerini kopyalayıp rapora koymayın.
 
-**Proxy release kapısı:** API forwarded header'lara güvenmiyor, limiter `RemoteIpAddress` kullanıyor. Contact 5/dakika, login 15/dakika peer-IP limiti; ayrıca hesap kilidi var. Render/Vercel proxy'si kullanıcıları aynı IP'de toplayabilir. Gerçek ortamda iki bağımsız ağ ve doğrulanmış proxy davranışıyla değerlendirin. Sorun varsa ayrı **Phase 6A follow-up**: dar proxy allowlist'i ve spoofing/fairness testleri. Trust-all veya `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` ile bypass önerilmiyor; 6B'de kod değişmedi.
+**Gateway ve attribution:** BFF login'de server-only `X-Admin-Gateway` gönderir.
+API bunu sabit-zaman karşılaştırmayla doğrulamadan `X-Admin-Client` attribution'ını
+partition anahtarı olarak kabul etmez. Gateway kullanıcı yetkisi değildir; admin
+API çağrıları geçerli bearer session ve Administrator rolü ister. Gateway-only
+istek admin içerik erişimi sağlamaz.
+
+BFF yalnız seçilmiş güvenilir ingress'ten tek, geçerli `x-forwarded-for` IP'sini
+normalize eder; gateway anahtarıyla purpose-separated HMAC-SHA256 üretir.
+Attribution formatı `v1:` + 64 küçük hex karakterdir; browser'ın attribution veya
+gateway header'ı kopyalanmaz. API gateway doğruladıktan sonra formatı denetler;
+HMAC'i tekrar hesaplayacak ham IP'ye sahip değildir. Güven sınırı BFF + ingress'tir.
+Eksik/belirsiz IP, bounded unknown kotasına gider; uydurma ayrı client üretilmez.
+
+Login fixed-window: client başına 15/dakika, tek unknown partition 15/dakika;
+missing/invalid gateway tek rejection partition, malformed attribution ayrı sabit
+partition ile 15/dakika. Gateway hatası 403, bozuk attribution 400; kota aşımı
+429/no-store. Geçerli client/unknown istekler ayrıca toplam 60/dakika kotasından
+geçer. Client reddi aggregate kotayı tüketmez; limiter pahalı session/model/parola
+işinden önce çalışır. BFF yalnız geçerli backend Retry-After aralığını iletir;
+hesap kilidi 5 yanlış parola / 15 dakika ayrıca korunur. Kotalar bellekte ve API
+instance'ına özeldir; restart'ta sıfırlanır, çoklu instance arasında paylaşılmaz.
+
+**Provider güven kapısı:** Vercel belgesi normal ingress'te forwarding overwrite
+davranışını ve Enterprise Trusted Proxy istisnasını ayırır. Gerçek platform/custom
+host, varsa upstream proxy/rewrites ve forged/duplicate header davranışı owner
+tarafından doğrulanmadan `vercel` attribution açılmaz. Env flag'leri tek başına
+güven kanıtı değildir. [Vercel request headers](https://vercel.com/docs/headers/request-headers).
+
+API forwarding varsayılan kapalıdır. `ForwardedProxy__KnownProxies__*` exact IP
+ve `ForwardedProxy__AllowedHosts__*` exact DNS birlikte verilirse bir simetrik hop
+kabul edilir; default ağ güveni temizlenir. Render peer IP'si burada bilinmiyor;
+CIDR/wildcard/trust-all uydurmayın. Direct contact endpoint 5/dakika remote-IP
+kotası kullanır; provider proxy'si ziyaretçileri ortak peer kotasında toplayabilir.
+Login HMAC attribution bunu contact için otomatik çözmez. Gerçek ortamda küçük,
+kontrollü iki istemci değerlendirmesi gerekir; doğrulanamayan trust kapalı kalır.
+
+### 11.4 Proje cache'i ve sitemap'in güncel sözleşmesi
+
+Public proje list/detail/metadata `connection()` + kalıcı wrapper dışındaki
+`fetch(cache: no-store)` ile güncel backend yayın durumunu okur. Home/list/detail
+HTML/RSC response'ları shared TTL/SWR kullanmaz; CDN/Vercel-CDN no-store yönergeleri
+vardır. Backend `/api/projects` yanıtları da private/no-store'dur. Profile gibi
+güvenli proje dışı içerik yaklaşık 300 saniyelik cache'ini korur. Admin refresh
+tag/layout invalidation'ı yapar; publication güvenliği invalidation'a bağlı değildir.
+
+Dinamik `/sitemap.xml` Route Handler tüm EN/TR sayfaları doğruladıktan sonra XML
+200 verir; gerçek boş koleksiyonda static public URL'ler kalır. Backend/network/
+invalid veya eksik pagination verisi genel mesajlı 503/no-store; yapılandırma
+hatası genel 500/no-store olur. Kısmi/eski sitemap veya uydurma Retry-After yok.
+API dönünce sonraki istek rebuild/restart olmadan tekrar güncel XML üretir.
+Page streaming unavailable/not-found yanıtı 200 olabilir; eski proje içeriği
+dönmez. Browser'a önceden indirilmiş içerik veya commit öncesi başlayan istekler
+geri alınamaz. [Yerel kanıt](PHASE_6C_07B_2C_VERIFICATION.md) dağıtık Vercel/CDN
+kanıtı değildir; owner eski deployment/edge cache ve 304 davranışını da kontrol eder.
+[Vercel cache başlıkları](https://vercel.com/docs/caching/cache-control-headers).
+Vercel, kendi CDN başlığını son browser yanıtından tüketebilir; browser'da
+`Vercel-CDN-Cache-Control` görünmemesi tek başına yokluğunu kanıtlamaz. Provider
+belgesindeki header önceliği ve gerçek deployed cache davranışı birlikte incelenir.
 
 ## 12. Yayın öncesi ve gerçek ortam kabul listeleri
+
+### 12.0 Minimum manuel browser kapısı — desktop ve mobil
+
+Owner her iki görünümde aynı kısa listeyi uygular; otomatik suite değildir:
+
+- [ ] EN/TR navigasyon ve dil değişimi; ana sayfa/liste/detay linkleri doğru.
+- [ ] Yalnız public projeler; kaldırılmış slug veri göstermiyor, sitemap güncel.
+- [ ] Dar mobil ve desktop'ta taşma/örtüşme yok; menü ve form kullanılabilir.
+- [ ] Contact label/validation/hata/başarı durumu anlaşılır; izinli QA mesajı yalnız bir kez inbox'a ulaşır, özel iletişim bilgisi public değil.
+- [ ] Klavye Tab/Enter/Escape, görünür focus, zoom ve reduced-motion temel kontrolü; okunabilir metin/alan sınırları.
+- [ ] Sabit HTTPS host'unda admin login/protected navigation/logout; cookie özellikleri doğru, secret/token ekran kaydına alınmıyor.
+
+Sorun varsa kabulü durdurup kaydedin. Bu V1 baseline'ında ertelenmiş PointerGlow,
+CSS/layout yenilemesi ve Mersin içerik değişiklikleri beklenmez. Önceki otomatik
+sonuçlar bu temiz aday için yapılmamış build veya manuel kabul yerine geçmez.
 
 Her denemede tarih, commit, locale, beklenen/gerçek sonuç ve secret içermeyen not tutun. Production QA kayıtları `QA-<tarih>-<benzersiz>` başlıklı ve hassas veri içermeyen, **sizin oluşturduğunuz** kayıtlar olmalı. Draft başlayın, kısa yayın testi sonrası yalnızca kendi kayıtlarınızı temizleyin. Profile değişikliğinde eski değerleri özel notta tutup geri yükleyin; UpdatedAt ilerlemesi normaldir.
 
@@ -544,7 +667,7 @@ Platform subdomain'leri yeterlidir. Owner domain isterse Vercel'in o domain içi
 | Render 502/503/sleep | Cold start/crash | Runtime log, bekle ve tek retry; health+ready |
 | Neon timeout | Wake-up/region/pool/host | Monitoring/direct endpoint; bağlantı fırtınası veya kör pool artırma yok |
 | Published görünmüyor | Category draft, locale/cache, seed eskiyi güncellemez | API/kategori; UI refresh; EN/TR |
-| Unpublished hâlâ cached | Invalidation/yanlış deploy | API 404/list dışı mı? refresh, iki dil/sitemap; çözülmeden kabul yok |
+| Unpublished fresh yanıtta hâlâ görünüyor | Eski/yanlış deploy, response/CDN cache | Kabulü durdur; commit, API 404/list dışı durumu, HTML/RSC/CDN başlıkları ve iki dil/sitemap'i incele. Publication güvenliğini yalnız tag refresh'e bağlama. |
 | Sitemap eski/hatalı | SITE_URL/API outage/publish | Dynamic sitemap ve API status; env redeploy; static draft listesi yok |
 | NEXT_PUBLIC eski URL | Build'e gömülü değer | Yeni build/deploy; Network URL; browser temizliği yeterli değil |
 | Docker proje bulamıyor | Root/context iki kez backend | Root backend, Dockerfile adı, context .; yerel eşdeğer build |
@@ -553,7 +676,7 @@ Platform subdomain'leri yeterlidir. Owner domain isterse Vercel'in o domain içi
 | Build geçti health failed | Runtime env/entrypoint/port | Build/runtime ayır; Docker Command boş; sanitized log |
 | Migration hata | Role/schema/branch/SQL/concurrency | Dur, backup/history/SQL; transaction/forward fix, reset yok |
 | Save kısmi başarı | DB yazıldı cache yenilenmedi | Tekrar create etme; UI refresh ve public kontrol |
-| Herkes 429 | Proxy peer-IP paylaşımı | İki ağda kontrollü test; dar proxy follow-up, trust-all yok |
+| Herkes 429 | Login unknown/client/aggregate kotası veya contact shared peer | Endpoint/kota ve Retry-After'ı ayır; §11.3 ingress doğrulaması, trust-all yok |
 
 Düzeltmeden sonra aynı minimal kontrol tekrarlanır; tekrarlanamayan hata çözülmüş sayılmaz. Development HMR için [troubleshooting](TROUBLESHOOTING.md) ve [Phase 5 raporu](PHASE_5_VERIFICATION.md) geçerlidir.
 
