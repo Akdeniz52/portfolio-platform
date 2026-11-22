@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ProjectCard } from "@/components/project-card";
-import { dictionaries, formatDate, switchLocalePath } from "@/lib/i18n";
+import {
+  dictionaries,
+  formatDate,
+  formatExperienceRange,
+  switchLocalePath,
+} from "@/lib/i18n";
+import { ExperienceTimeline } from "@/components/home-sections";
 import { projectQuery, projectsHref } from "@/lib/project-query";
 import { safeUrl } from "@/lib/utils";
 import type { Project } from "@/lib/models";
@@ -9,6 +15,10 @@ vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => (
     <a {...props}>{children}</a>
   ),
+}));
+// This content test does not exercise viewport animation or browser observers.
+vi.mock("@/components/reveal", () => ({
+  Reveal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 const project: Project = {
   id: "test",
@@ -23,6 +33,48 @@ const project: Project = {
   technologies: ["C#"],
 };
 describe("localized content", () => {
+  it.each([
+    ["en", "Software Developer", "Nov 2025 – Jun 2026"],
+    ["tr", "Yazılım Geliştirici", "Kasım 2025 – Haziran 2026"],
+  ] as const)(
+    "renders confirmed Mersin experience dates and title in %s",
+    (locale, position, range) => {
+      render(
+        <ExperienceTimeline
+          locale={locale}
+          experiences={[
+            {
+              id: "00000000-0000-0000-0000-000000000012",
+              company: "Mersin University — Information Technology Department",
+              position,
+              description: "Existing description",
+              startDate: "2025-11-01",
+              endDate: "2026-06-01",
+              isCurrent: false,
+              datePrecision: "month",
+              technologies: [],
+            },
+          ]}
+        />,
+      );
+      expect(screen.getByText(position)).toBeInTheDocument();
+      expect(screen.getByText(range)).toBeInTheDocument();
+      expect(
+        screen.queryByText(dictionaries[locale].endUnknown),
+      ).not.toBeInTheDocument();
+    },
+  );
+  it.each(["en", "tr"] as const)(
+    "preserves current and unknown-date behavior in %s",
+    (locale) => {
+      expect(formatExperienceRange("2025-11-01", null, true, locale)).toContain(
+        dictionaries[locale].present,
+      );
+      expect(
+        formatExperienceRange("2025-11-01", null, false, locale),
+      ).toContain(dictionaries[locale].endUnknown);
+    },
+  );
   it("uses level two headings under the project listing title", () => {
     render(
       <ProjectCard locale="en" project={project} index={0} headingLevel={2} />,

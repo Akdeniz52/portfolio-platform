@@ -10,7 +10,12 @@ import {
   Terminal,
   Workflow,
 } from "lucide-react";
-import { dictionaries, formatDate, type Locale } from "@/lib/i18n";
+import {
+  dictionaries,
+  formatDate,
+  formatExperienceRange,
+  type Locale,
+} from "@/lib/i18n";
 import type {
   Education,
   Experience,
@@ -213,12 +218,12 @@ export function ExperienceTimeline({
                     <span>{experience.position}</span>
                   </span>
                   <span className="experience-date">
-                    {formatDate(experience.startDate, locale)} —{" "}
-                    {experience.isCurrent
-                      ? t.present
-                      : experience.endDate
-                        ? formatDate(experience.endDate, locale)
-                        : t.endUnknown}
+                    {formatExperienceRange(
+                      experience.startDate,
+                      experience.endDate,
+                      experience.isCurrent,
+                      locale,
+                    )}
                   </span>
                   <Plus className="expand-icon" size={20} />
                 </summary>

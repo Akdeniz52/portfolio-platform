@@ -8,6 +8,14 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
 {
     public static Guid Id(int value) => Guid.Parse($"00000000-0000-0000-0000-{value:D12}");
 
+    public static Experience CreateMersinExperience() => new()
+    {
+        Id = Id(12), Company = "Mersin University — Information Technology Department", PositionEn = "Software Developer", PositionTr = "Yazılım Geliştirici",
+        StartDate = new(2025, 11, 1), EndDate = new(2026, 6, 1), IsCurrent = false, SortOrder = 1, IsPublished = true,
+        DescriptionEn = "Assisted with institutional IT and software support and practical technical troubleshooting in an academic environment.",
+        DescriptionTr = "Akademik ortamda kurumsal BT ve yazılım desteği ile teknik sorunların çözümüne katkıda bulundum."
+    };
+
     public async Task SeedAsync(CancellationToken ct)
     {
         // No migrations here. A missing schema fails rather than silently changing it.
@@ -38,13 +46,7 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
             DescriptionEn = "Assisted with frontend development and website interface improvements using HTML, CSS and JavaScript. Participated in frontend/backend integration, PostgreSQL backup operations and batch-script automation.",
             DescriptionTr = "HTML, CSS ve JavaScript kullanarak frontend geliştirme ve web arayüzü iyileştirme çalışmalarına destek verdim. Frontend/backend entegrasyonu, PostgreSQL yedekleme işlemleri ve batch betikleriyle otomasyon çalışmalarına katıldım."
         });
-        await Add(new Experience
-        {
-            Id = Id(12), Company = "Mersin University", PositionEn = "IT / Software Support Assistant", PositionTr = "BT / Yazılım Destek Asistanı",
-            StartDate = new(2025, 11, 1), EndDate = null, IsCurrent = false, SortOrder = 1, IsPublished = true,
-            DescriptionEn = "Assisted with institutional IT and software support and practical technical troubleshooting in an academic environment. The end date has not been confirmed.",
-            DescriptionTr = "Akademik ortamda kurumsal BT ve yazılım desteği ile teknik sorunların çözümüne katkıda bulundum. Görevin bitiş tarihi henüz doğrulanmadı."
-        });
+        await Add(CreateMersinExperience());
         await Add(new Education
         {
             Id = Id(20), Institution = "Mersin University", DegreeEn = "Undergraduate studies", DegreeTr = "Lisans eğitimi",

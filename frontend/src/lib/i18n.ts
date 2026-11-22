@@ -227,11 +227,23 @@ export function formatDate(
   value: string,
   locale: Locale,
   precision: "year" | "month" | "day" = "month",
+  monthStyle: "short" | "long" = "short",
 ) {
   return new Intl.DateTimeFormat(locale === "tr" ? "tr-TR" : "en-GB", {
     year: "numeric",
-    ...(precision !== "year" ? { month: "short" as const } : {}),
+    ...(precision !== "year" ? { month: monthStyle } : {}),
     ...(precision === "day" ? { day: "numeric" as const } : {}),
     timeZone: "UTC",
   }).format(new Date(value));
+}
+
+export function formatExperienceRange(
+  start: string,
+  end: string | null,
+  isCurrent: boolean,
+  locale: Locale,
+) {
+  const date = (value: string) =>
+    formatDate(value, locale, "month", locale === "tr" ? "long" : "short");
+  return `${date(start)} – ${isCurrent ? dictionaries[locale].present : end ? date(end) : dictionaries[locale].endUnknown}`;
 }

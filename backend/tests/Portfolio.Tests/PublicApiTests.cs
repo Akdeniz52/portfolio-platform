@@ -59,8 +59,14 @@ public sealed class PublicApiTests(DatabaseFixture database) : IClassFixture<Dat
     [Fact]
     public async Task UnknownEmploymentEndDateDoesNotMeanCurrentlyEmployed()
     {
+        await using var db = database.CreateContext();
+        var id = Guid.Parse("00000000-0000-0000-0000-000000000012");
+        var experience = await db.Experiences.SingleAsync(x => x.Id == id);
+        experience.EndDate = null;
+        experience.IsCurrent = false;
+        await db.SaveChangesAsync();
         var items = await client.GetFromJsonAsync<List<ExperienceDto>>("/api/experiences");
-        var university = Assert.Single(items!, x => x.Company == "Mersin University");
+        var university = Assert.Single(items!, x => x.Id == id);
         Assert.False(university.IsCurrent);
         Assert.Null(university.EndDate);
         Assert.Equal("month", university.DatePrecision);
