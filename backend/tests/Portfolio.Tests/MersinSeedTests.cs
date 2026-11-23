@@ -40,11 +40,11 @@ public sealed class MersinSeedTests
     }
 
     [Fact]
-    public void PreservesExistingDescriptionsWithoutObsoleteDateNotes()
+    public void UsesOwnerApprovedDescriptionsWithoutObsoleteDateNotes()
     {
         var entry = PortfolioSeeder.CreateMersinExperience();
-        Assert.Equal("Assisted with institutional IT and software support and practical technical troubleshooting in an academic environment.", entry.DescriptionEn);
-        Assert.Equal("Akademik ortamda kurumsal BT ve yazılım desteği ile teknik sorunların çözümüne katkıda bulundum.", entry.DescriptionTr);
+        Assert.Equal("Contributed to software development and institutional IT support activities within Mersin University's Information Technology Department. Participated in investigating, analyzing, and resolving technical issues affecting internal systems. Gained practical experience with institutional applications, operational workflows, and technical support processes addressing real user needs.", entry.DescriptionEn);
+        Assert.Equal("Mersin Üniversitesi Bilgi İşlem biriminde yazılım geliştirme ve kurumsal BT destek çalışmalarına katkıda bulundum. Kurum içi sistemlerde karşılaşılan teknik sorunların incelenmesi, analiz edilmesi ve çözülmesi süreçlerinde görev aldım. Üniversitenin bilişim altyapısında kullanılan uygulamaların işleyişini ve gerçek kullanıcı ihtiyaçlarına yönelik teknik destek süreçlerini deneyimledim.", entry.DescriptionTr);
     }
 
     [Fact]

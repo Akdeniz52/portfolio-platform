@@ -12,8 +12,8 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
     {
         Id = Id(12), Company = "Mersin University — Information Technology Department", PositionEn = "Software Developer", PositionTr = "Yazılım Geliştirici",
         StartDate = new(2025, 11, 1), EndDate = new(2026, 6, 1), IsCurrent = false, SortOrder = 1, IsPublished = true,
-        DescriptionEn = "Assisted with institutional IT and software support and practical technical troubleshooting in an academic environment.",
-        DescriptionTr = "Akademik ortamda kurumsal BT ve yazılım desteği ile teknik sorunların çözümüne katkıda bulundum."
+        DescriptionEn = "Contributed to software development and institutional IT support activities within Mersin University's Information Technology Department. Participated in investigating, analyzing, and resolving technical issues affecting internal systems. Gained practical experience with institutional applications, operational workflows, and technical support processes addressing real user needs.",
+        DescriptionTr = "Mersin Üniversitesi Bilgi İşlem biriminde yazılım geliştirme ve kurumsal BT destek çalışmalarına katkıda bulundum. Kurum içi sistemlerde karşılaşılan teknik sorunların incelenmesi, analiz edilmesi ve çözülmesi süreçlerinde görev aldım. Üniversitenin bilişim altyapısında kullanılan uygulamaların işleyişini ve gerçek kullanıcı ihtiyaçlarına yönelik teknik destek süreçlerini deneyimledim."
     };
 
     public static Education CreateMersinEducation() => new()
@@ -43,16 +43,16 @@ public sealed class PortfolioSeeder(PortfolioDbContext db)
             Id = Id(10), Company = "P.I. Works", PositionEn = "Software Support Intern", PositionTr = "Yazılım Destek Stajyeri",
             StartDate = new(2026, 7, 1), EndDate = new(2026, 9, 1), SortOrder = 0, IsPublished = true,
             Technologies = ["Windows", "Linux", "Oracle SQL", "ETL"],
-            DescriptionEn = "Supported enterprise applications in Windows and Linux environments. Assisted with installation, configuration and troubleshooting using logs, service status and Oracle SQL. Gained experience with ETL operations, configuration synchronization, KPI-related troubleshooting and service connectivity checks.",
-            DescriptionTr = "Windows ve Linux ortamlarında kurumsal uygulamalara destek verdim. Loglar, servis durumları ve Oracle SQL kullanarak kurulum, yapılandırma ve sorun giderme çalışmalarına katıldım. ETL işlemleri, yapılandırma senkronizasyonu, KPI ile ilgili sorunların incelenmesi ve servis bağlantı kontrollerinde deneyim kazandım."
+            DescriptionEn = "Worked on the installation, configuration, and operation of enterprise software services running on Windows Server and Linux environments. Investigated application logs, service health, and SQL queries to help diagnose and resolve authentication, connectivity, and data-processing issues. Gained hands-on experience with technologies such as IIS, HAProxy, and Oracle while working with application environments and service communication. Developed practical troubleshooting skills focused on service reliability and system operations.",
+            DescriptionTr = "Windows Server ve Linux ortamlarında çalışan kurumsal yazılım servislerinin kurulumu, yapılandırılması ve işletim süreçlerinde görev aldım. Uygulama loglarını, servis durumlarını ve SQL sorgularını inceleyerek kimlik doğrulama, bağlantı ve veri işleme sorunlarının analizine ve çözümüne katkıda bulundum. IIS, HAProxy ve Oracle gibi teknolojilerle çalışarak uygulamaların çalışma ortamlarını ve servisler arası iletişimi deneyimledim. Teknik sorunların giderilmesi, servis sürekliliğinin sağlanması ve sistemlerin güvenilir çalışması üzerine pratik deneyim kazandım."
         });
         await Add(new Experience
         {
             Id = Id(11), Company = "Creamobile", PositionEn = "Software Development Intern", PositionTr = "Yazılım Geliştirme Stajyeri",
             StartDate = new(2025, 7, 1), EndDate = new(2025, 9, 1), SortOrder = 2, IsPublished = true,
             Technologies = ["HTML", "CSS", "JavaScript", "PostgreSQL", "Batch"],
-            DescriptionEn = "Assisted with frontend development and website interface improvements using HTML, CSS and JavaScript. Participated in frontend/backend integration, PostgreSQL backup operations and batch-script automation.",
-            DescriptionTr = "HTML, CSS ve JavaScript kullanarak frontend geliştirme ve web arayüzü iyileştirme çalışmalarına destek verdim. Frontend/backend entegrasyonu, PostgreSQL yedekleme işlemleri ve batch betikleriyle otomasyon çalışmalarına katıldım."
+            DescriptionEn = "Contributed to web interface development and improvements using HTML, CSS, and JavaScript. Participated in frontend–backend integration activities, gaining practical experience with how application components interact. Also worked on technical tasks involving PostgreSQL database backups and batch-script automation, gaining exposure to different stages of software development and maintenance.",
+            DescriptionTr = "HTML, CSS ve JavaScript kullanarak web arayüzlerinin geliştirilmesine ve mevcut kullanıcı arayüzlerinin iyileştirilmesine katkıda bulundum. Frontend ve backend arasındaki entegrasyon süreçlerinde görev alarak uygulama bileşenlerinin birlikte çalışmasına yönelik deneyim kazandım. Ayrıca PostgreSQL veritabanı yedekleme işlemleri ve batch script otomasyonları gibi teknik çalışmalara katılarak yazılım geliştirme ve bakım süreçlerinin farklı aşamalarını deneyimledim."
         });
         await Add(CreateMersinExperience());
         await Add(CreateMersinEducation());
