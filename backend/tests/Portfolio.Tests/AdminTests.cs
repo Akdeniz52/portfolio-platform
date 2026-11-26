@@ -167,6 +167,33 @@ public sealed class AdminTests(DatabaseFixture database) : IClassFixture<Databas
         entry["data"]!["isPublished"]=false;entry=await Update("projects",entry);Assert.Equal(HttpStatusCode.NotFound,(await anonymous.GetAsync("/api/projects/phase-four-disposable")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,(await Delete("projects",entry)).StatusCode);await using var db=database.CreateContext();Assert.False(await db.Projects.AnyAsync(x=>x.Id==id));Assert.False(await db.ProjectTechnologies.AnyAsync(x=>x.ProjectId==id));Assert.False(await db.ProjectImages.AnyAsync(x=>x.ProjectId==id));Assert.Equal(3,await db.Projects.CountAsync());
     }
+    [Fact] public async Task ProjectDemoVideoUrlsRoundTripThroughAdminAndPublicApi()
+    {
+        const string enVideo = "/media/projects/documind/video/documind-demo-final-en.mp4";
+        const string trVideo = "/media/projects/documind/video/documind-demo-final-tr.mp4";
+        await Authorize();
+        var input = await Project();
+        input.Slug = "phase-two-video-disposable";
+        input.DemoVideoUrlEn = enVideo;
+        input.DemoVideoUrlTr = trVideo;
+        var entry = await Create("projects", input);
+        Assert.Equal(enVideo, entry["data"]!["demoVideoUrlEn"]!.GetValue<string>());
+        Assert.Equal(trVideo, entry["data"]!["demoVideoUrlTr"]!.GetValue<string>());
+
+        using var anonymous = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/api/projects/phase-two-video-disposable?lang=en")).StatusCode);
+
+        entry["data"]!["isPublished"] = true;
+        entry = await Update("projects", entry);
+        Assert.Equal(enVideo, (await anonymous.GetFromJsonAsync<ProjectDetailDto>("/api/projects/phase-two-video-disposable?lang=en"))!.DemoVideoUrl);
+        Assert.Equal(trVideo, (await anonymous.GetFromJsonAsync<ProjectDetailDto>("/api/projects/phase-two-video-disposable?lang=tr"))!.DemoVideoUrl);
+
+        entry["data"]!["demoVideoUrlTr"] = "";
+        entry = await Update("projects", entry);
+        Assert.Equal(enVideo, (await anonymous.GetFromJsonAsync<ProjectDetailDto>("/api/projects/phase-two-video-disposable?lang=tr"))!.DemoVideoUrl);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete("projects", entry)).StatusCode);
+    }
     [Fact] public async Task DuplicateSlugAndStaleVersionDoNotOverwriteData()
     {
         await Authorize();var input=await Project();var entry=await Create("projects",input);Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync("/api/admin/projects",new{data=input})).StatusCode);
@@ -197,7 +224,7 @@ public sealed class AdminTests(DatabaseFixture database) : IClassFixture<Databas
     }
     [Fact] public async Task ReferencedCategoryDeletionIsRejectedWithoutRemovingChildren()
     { await Authorize();var category=await Json(await client.GetAsync("/api/admin/project-categories/"+await Category()));Assert.Equal(HttpStatusCode.Conflict,(await Delete("project-categories",category)).StatusCode);await using var db=database.CreateContext();Assert.Equal(3,await db.Projects.CountAsync()); }
-    [Theory][InlineData("title","")][InlineData("slug","Bad Slug")][InlineData("imageUrl","javascript:alert(1)")][InlineData("demoUrl","http://unsafe.test")][InlineData("githubUrl","mailto:private@example.invalid")][InlineData("summaryEn","private@example.invalid")][InlineData("summaryTr","+90 555 555 55 55")][InlineData("title","wa.me/905555555555")]
+    [Theory][InlineData("title","")][InlineData("slug","Bad Slug")][InlineData("imageUrl","javascript:alert(1)")][InlineData("demoUrl","http://unsafe.test")][InlineData("githubUrl","mailto:private@example.invalid")][InlineData("demoVideoUrlEn","https://external.invalid/demo.mp4")][InlineData("demoVideoUrlTr","/media/projects/../escape.mp4")][InlineData("demoVideoUrlEn","/media/projects/recomind/video/demo.webm")][InlineData("demoVideoUrlTr","javascript:alert(1)")][InlineData("summaryEn","private@example.invalid")][InlineData("summaryTr","+90 555 555 55 55")][InlineData("title","wa.me/905555555555")]
     public async Task UnsafeOrInvalidProjectInputsAreRejected(string field,string value)
     { await Authorize();var data=JsonSerializer.SerializeToNode(await Project(),AdminValidation.Json)!;data[field]=value;Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync("/api/admin/projects",new{data})).StatusCode);await using var db=database.CreateContext();Assert.Equal(3,await db.Projects.CountAsync()); }
     [Fact] public async Task IncorrectDtosBoundsAndUnknownFieldsAreRejected()

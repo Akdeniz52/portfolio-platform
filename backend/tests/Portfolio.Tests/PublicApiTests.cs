@@ -57,6 +57,66 @@ public sealed class PublicApiTests(DatabaseFixture database) : IClassFixture<Dat
     }
 
     [Fact]
+    public async Task ProjectDemoVideoUrlsLocalizeFallbackAndStayOutOfSummaryAndHiddenProjects()
+    {
+        const string enVideo = "/media/projects/recomind/video/recomind-demo-final-en.mp4";
+        const string trVideo = "/media/projects/recomind/video/recomind-demo-final-tr.mp4";
+        await using (var db = database.CreateContext())
+        {
+            var recomind = await db.Projects.SingleAsync(x => x.Slug == "recomind");
+            recomind.DemoVideoUrlEn = enVideo;
+            recomind.DemoVideoUrlTr = trVideo;
+            await db.SaveChangesAsync();
+        }
+
+        var enDetail = await client.GetFromJsonAsync<ProjectDetailDto>("/api/projects/recomind?lang=en");
+        var trDetail = await client.GetFromJsonAsync<ProjectDetailDto>("/api/projects/recomind?lang=tr");
+        Assert.Equal(enVideo, enDetail!.DemoVideoUrl);
+        Assert.Equal(trVideo, trDetail!.DemoVideoUrl);
+
+        var listRaw = await client.GetStringAsync("/api/projects?lang=en");
+        Assert.DoesNotContain("demoVideoUrl", listRaw, StringComparison.OrdinalIgnoreCase);
+
+        await using (var db = database.CreateContext())
+        {
+            var recomind = await db.Projects.SingleAsync(x => x.Slug == "recomind");
+            recomind.DemoVideoUrlTr = null;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(enVideo, (await client.GetFromJsonAsync<ProjectDetailDto>("/api/projects/recomind?lang=tr"))!.DemoVideoUrl);
+
+        await using (var db = database.CreateContext())
+        {
+            var recomind = await db.Projects.SingleAsync(x => x.Slug == "recomind");
+            recomind.DemoVideoUrlEn = "";
+            recomind.DemoVideoUrlTr = trVideo;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(trVideo, (await client.GetFromJsonAsync<ProjectDetailDto>("/api/projects/recomind?lang=en"))!.DemoVideoUrl);
+
+        await using (var db = database.CreateContext())
+        {
+            var recomind = await db.Projects.SingleAsync(x => x.Slug == "recomind");
+            recomind.IsPublished = false;
+            await db.SaveChangesAsync();
+        }
+        var hiddenEn = await client.GetAsync("/api/projects/recomind?lang=en");
+        var hiddenTr = await client.GetAsync("/api/projects/recomind?lang=tr");
+        Assert.Equal(HttpStatusCode.NotFound, hiddenEn.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, hiddenTr.StatusCode);
+        Assert.DoesNotContain(trVideo, await hiddenTr.Content.ReadAsStringAsync());
+
+        await using (var db = database.CreateContext())
+        {
+            var recomind = await db.Projects.Include(x => x.Category).SingleAsync(x => x.Slug == "recomind");
+            recomind.IsPublished = true;
+            recomind.Category.IsPublished = false;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/projects/recomind?lang=tr")).StatusCode);
+    }
+
+    [Fact]
     public async Task UnknownEmploymentEndDateDoesNotMeanCurrentlyEmployed()
     {
         await using var db = database.CreateContext();
