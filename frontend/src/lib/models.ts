@@ -57,6 +57,7 @@ export interface ProjectDetail {
   challenges: string | null;
   solutions: string | null;
   images: { url: string; alt: string }[];
+  demoVideoUrl?: string | null;
 }
 export interface SocialLink {
   id: string;

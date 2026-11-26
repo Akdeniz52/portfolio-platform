@@ -2,14 +2,13 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { publicMetadata, projectSchema } from "@/lib/seo";
 import { StructuredData } from "@/components/structured-data";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getProject, ApiError } from "@/lib/api";
 import { isLocale, dictionaries } from "@/lib/i18n";
-import { safeUrl } from "@/lib/utils";
 import { ProjectCover, ProjectLinks } from "@/components/project-card";
+import { ProjectGallery, ProjectVideo } from "@/components/project-media";
 import { ContentState } from "@/components/content-state";
 
 type Props = { params: Promise<{ lang: string; slug: string }> };
@@ -90,6 +89,12 @@ export default async function ProjectPage({ params }: Props) {
             <h2>{t.overview}</h2>
             <p>{project.description}</p>
           </section>
+          <ProjectVideo
+            src={project.demoVideoUrl}
+            poster={overview.imageUrl}
+            title={overview.title}
+            locale={lang}
+          />
           {(["goal", "architecture", "challenges", "solutions"] as const).map(
             (key) =>
               project[key] && (
@@ -99,25 +104,7 @@ export default async function ProjectPage({ params }: Props) {
                 </section>
               ),
           )}
-          {project.images.some((image) => safeUrl(image.url)) && (
-            <section>
-              <h2>{t.gallery}</h2>
-              {project.images.map(
-                (image) =>
-                  safeUrl(image.url) && (
-                    <figure className="gallery-image" key={image.url}>
-                      <Image
-                        src={safeUrl(image.url)!}
-                        alt={image.alt}
-                        fill
-                        sizes="(max-width:760px) 100vw, 800px"
-                        unoptimized
-                      />
-                    </figure>
-                  ),
-              )}
-            </section>
-          )}
+          <ProjectGallery images={project.images} locale={lang} />
         </div>
         <aside className="detail-tech">
           <h2>{t.technologies}</h2>

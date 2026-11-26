@@ -69,6 +69,10 @@ const en = {
   solutions: "Solutions",
   technologies: "Built with",
   gallery: "Project images",
+  demoVideo: "Demo video",
+  demoVideoNote: "Silent walkthrough with on-screen captions.",
+  videoFallback: "Download the video (MP4)",
+  openImage: "Open full-size screenshot",
   contact: "Let's connect.",
   contactLabel: "Get in touch",
   contactIntro:
@@ -177,6 +181,10 @@ const tr: Dictionary = {
   solutions: "Çözümler",
   technologies: "Kullanılan teknolojiler",
   gallery: "Proje görselleri",
+  demoVideo: "Demo videosu",
+  demoVideoNote: "Ekran içi açıklamalı sessiz tanıtım videosu.",
+  videoFallback: "Videoyu indir (MP4)",
+  openImage: "Ekran görüntüsünü tam boyutta aç",
   contact: "İletişime geçelim.",
   contactLabel: "İletişim",
   contactIntro:

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ProjectCard } from "@/components/project-card";
+import { ProjectGallery, ProjectVideo } from "@/components/project-media";
 import {
   dictionaries,
   formatDate,
@@ -164,5 +165,78 @@ describe("localized content", () => {
     expect(safeUrl("https://example.test/project")).toBe(
       "https://example.test/project",
     );
+  });
+  it.each(["en", "tr"] as const)(
+    "renders non-autoplay project demo video with locale src and poster in %s",
+    (locale) => {
+      const videoPath = `/media/projects/recomind/video/recomind-demo-final-${locale}.mp4`;
+      const posterPath =
+        "/media/projects/recomind/screenshots/06-personalized-movies.webp";
+      const { container } = render(
+        <ProjectVideo
+          src={videoPath}
+          poster={posterPath}
+          title="RecoMind"
+          locale={locale}
+        />,
+      );
+      const video = container.querySelector("video")!;
+      expect(video).toBeInTheDocument();
+      expect(video).toHaveAttribute("controls");
+      expect(video).toHaveAttribute("preload", "none");
+      expect(video).toHaveAttribute("playsinline");
+      expect(video).toHaveAttribute("poster", posterPath);
+      expect(video).not.toHaveAttribute("autoplay");
+      expect(video).not.toHaveAttribute("loop");
+      const source = video.querySelector("source")!;
+      expect(source).toHaveAttribute("src", videoPath);
+      expect(source).toHaveAttribute("type", "video/mp4");
+      expect(
+        screen.getByText(dictionaries[locale].demoVideoNote),
+      ).toBeInTheDocument();
+    },
+  );
+  it.each([
+    null,
+    undefined,
+    "javascript:alert(1)",
+    "https://external.example/demo.mp4",
+    "/media/projects/../secret.mp4",
+    "/media/projects/recomind/video/demo.webm",
+  ])("omits project demo video section for null or unsafe src %s", (src) => {
+    const { container } = render(
+      <ProjectVideo src={src} poster={null} title="RecoMind" locale="en" />,
+    );
+    expect(container.querySelector("video")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: dictionaries.en.demoVideo }),
+    ).not.toBeInTheDocument();
+  });
+  it("renders project gallery with alt text, focusable links, and skips unsafe urls", () => {
+    render(
+      <ProjectGallery
+        locale="en"
+        images={[
+          {
+            url: "/media/projects/documind/screenshots/03-turkish-semantic-search.webp",
+            alt: "Cross-lingual semantic search results",
+          },
+          { url: "javascript:alert(1)", alt: "Unsafe image" },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByAltText("Cross-lingual semantic search results"),
+    ).toBeInTheDocument();
+    const link = screen.getByRole("link", {
+      name: /Cross-lingual semantic search results/,
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "/media/projects/documind/screenshots/03-turkish-semantic-search.webp",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByAltText("Unsafe image")).not.toBeInTheDocument();
   });
 });
