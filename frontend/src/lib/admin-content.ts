@@ -119,6 +119,18 @@ export const sections: Record<
       field("imageUrl", "Cover image URL", "Kapak görseli URL", "url"),
       field("githubUrl", "Repository URL", "Kod deposu URL", "url"),
       field("demoUrl", "Live demo URL", "Canlı demo URL", "url"),
+      field(
+        "demoVideoUrlEn",
+        "Demo video URL (EN)",
+        "Demo videosu URL (EN)",
+        "url",
+      ),
+      field(
+        "demoVideoUrlTr",
+        "Demo video URL (TR)",
+        "Demo videosu URL (TR)",
+        "url",
+      ),
       field("images", "Project images", "Proje görselleri", "images"),
       ...(
         [

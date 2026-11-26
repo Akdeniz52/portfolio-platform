@@ -209,6 +209,47 @@ it("project create form sends actual bilingual fields and publication controls",
   );
   expect(await screen.findByRole("status")).toHaveTextContent("saved");
 });
+it("project form renders and submits localized demo video url fields", async () => {
+  vi.mocked(adminRequest).mockResolvedValue({
+    saved: true,
+    refreshed: true,
+    data: project,
+  });
+  render(
+    <ContentManager
+      locale="en"
+      resource="projects"
+      page={{ items: [project], page: 1, pageSize: 25, totalCount: 1 }}
+      categories={[category]}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Demo video URL (EN)"), {
+    target: {
+      value: "/media/projects/recomind/video/recomind-demo-final-en.mp4",
+    },
+  });
+  fireEvent.change(screen.getByLabelText("Demo video URL (TR)"), {
+    target: {
+      value: "/media/projects/recomind/video/recomind-demo-final-tr.mp4",
+    },
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(adminRequest).toHaveBeenCalledWith(
+      "projects/" + project.id,
+      "PUT",
+      expect.objectContaining({
+        data: expect.objectContaining({
+          demoVideoUrlEn:
+            "/media/projects/recomind/video/recomind-demo-final-en.mp4",
+          demoVideoUrlTr:
+            "/media/projects/recomind/video/recomind-demo-final-tr.mp4",
+        }),
+      }),
+    ),
+  );
+});
 it("edit includes concurrency version and deletion requires a confirmation dialog", async () => {
   vi.mocked(adminRequest).mockResolvedValue({
     saved: true,
