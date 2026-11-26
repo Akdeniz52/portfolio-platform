@@ -79,7 +79,7 @@ public sealed class PortfolioDbContext(DbContextOptions<PortfolioDbContext> opti
         Text(project, 150, nameof(Project.Title));
         Text(project, 500, nameof(Project.SummaryEn), nameof(Project.SummaryTr));
         Text(project, 20000, nameof(Project.DescriptionEn), nameof(Project.DescriptionTr), nameof(Project.GoalEn), nameof(Project.GoalTr), nameof(Project.ArchitectureEn), nameof(Project.ArchitectureTr), nameof(Project.ChallengesEn), nameof(Project.ChallengesTr), nameof(Project.SolutionsEn), nameof(Project.SolutionsTr));
-        Text(project, 2048, nameof(Project.ImageUrl), nameof(Project.GithubUrl), nameof(Project.DemoUrl));
+        Text(project, 2048, nameof(Project.ImageUrl), nameof(Project.GithubUrl), nameof(Project.DemoUrl), nameof(Project.DemoVideoUrlEn), nameof(Project.DemoVideoUrlTr));
         project.HasIndex(x => x.Slug).IsUnique();
         project.HasIndex(x => new { x.IsPublished, x.IsFeatured, x.SortOrder });
         project.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);

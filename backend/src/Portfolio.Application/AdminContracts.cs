@@ -30,6 +30,8 @@ public sealed class ProjectInput : PublishedInput
     [SafePublicUrl] public string? ImageUrl { get; set; }
     [SafePublicUrl] public string? GithubUrl { get; set; }
     [SafePublicUrl] public string? DemoUrl { get; set; }
+    [SafeVideoPath] public string? DemoVideoUrlEn { get; set; }
+    [SafeVideoPath] public string? DemoVideoUrlTr { get; set; }
     public bool IsFeatured { get; set; }
     public Guid CategoryId { get; set; }
     [Required, MaxLength(40)] public string[] Technologies { get; set; } = [];
@@ -119,6 +121,19 @@ public sealed class SafePublicUrlAttribute : ValidationAttribute
         if (value is not string url || url.Length > 2048 || url.Any(char.IsControl) || url.Contains('\\')) return false;
         if (url.StartsWith('/') && !url.StartsWith("//") && !url.Contains("..") && !url.Contains('?') && !url.Contains('#')) return true;
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.UserInfo.Length == 0;
+    }
+}
+
+public sealed class SafeVideoPathAttribute : ValidationAttribute
+{
+    public override bool IsValid(object? value)
+    {
+        if (value is null || value is "") return true;
+        if (value is not string url || url.Length > 2048 || url.Any(char.IsControl)
+            || url.Contains('\\') || url.Contains("..", StringComparison.Ordinal))
+            return false;
+        return Regex.IsMatch(url, @"\A/media/projects/(?:[a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\.mp4\z",
+            RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     }
 }
 

@@ -96,6 +96,8 @@ public sealed class Project : PublishedEntity
     public string? ImageUrl { get; set; }
     public string? GithubUrl { get; set; }
     public string? DemoUrl { get; set; }
+    public string? DemoVideoUrlEn { get; set; }
+    public string? DemoVideoUrlTr { get; set; }
     public bool IsFeatured { get; set; }
     public Guid CategoryId { get; set; }
     public ProjectCategory Category { get; set; } = null!;

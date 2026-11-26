@@ -52,10 +52,15 @@ public sealed class PortfolioReader(PortfolioDbContext db) : IPortfolioReader
             .AsSplitQuery().SingleOrDefaultAsync(x => x.Slug == slug, ct);
         if (project is null) return null;
         var tr = language == ContentLanguage.Tr;
+        static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+        var demoVideoUrl = tr
+            ? NonEmpty(project.DemoVideoUrlTr) ?? NonEmpty(project.DemoVideoUrlEn)
+            : NonEmpty(project.DemoVideoUrlEn) ?? NonEmpty(project.DemoVideoUrlTr);
         return new((tr ? TurkishSummary : EnglishSummary).Value(project), tr ? project.DescriptionTr : project.DescriptionEn,
             tr ? project.GoalTr : project.GoalEn, tr ? project.ArchitectureTr : project.ArchitectureEn,
             tr ? project.ChallengesTr : project.ChallengesEn, tr ? project.SolutionsTr : project.SolutionsEn,
-            project.Images.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new ProjectImageDto(x.Url, tr ? x.AltTr : x.AltEn)).ToList());
+            project.Images.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new ProjectImageDto(x.Url, tr ? x.AltTr : x.AltEn)).ToList(),
+            demoVideoUrl);
     }
 
     public async Task<IReadOnlyList<SocialLinkDto>> GetSocialLinksAsync(CancellationToken ct)

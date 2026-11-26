@@ -17,7 +17,7 @@ public sealed record ProjectSummaryDto(Guid Id, string Slug, string Title, strin
     ProjectCategoryDto Category, IReadOnlyList<string> Technologies);
 public sealed record ProjectDetailDto(ProjectSummaryDto Overview, string Description,
     string? Goal, string? Architecture, string? Challenges, string? Solutions,
-    IReadOnlyList<ProjectImageDto> Images);
+    IReadOnlyList<ProjectImageDto> Images, string? DemoVideoUrl = null);
 public sealed record SocialLinkDto(Guid Id, string Platform, string Url);
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
 public sealed record ProjectQuery(int Page = 1, int PageSize = 12, bool? Featured = null, string? Category = null);
