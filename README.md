@@ -1,136 +1,162 @@
-# Abdullah Akdeniz — Portfolio Platform
+# Abdullah Akdeniz — Developer Portfolio
 
-A phased Next.js + ASP.NET Core 10 + PostgreSQL portfolio project. Public EN/TR pages, themes, project details, contact persistence and secure administration are implemented. **Current scope: Phase 6B manual deployment documentation.** Phase 5E and 6A are conditionally completed; their documented limitations remain. See the [Turkish deployment guide](docs/DEPLOYMENT_GUIDE.md) and [Phase 6B verification](docs/PHASE_6B_VERIFICATION.md). Phase 6C requires separate approval; no deployment has occurred.
+A bilingual personal software developer portfolio built with **Next.js 16**, **ASP.NET Core 10**, and **PostgreSQL**. The application combines a Premium Dark and Light public showcase with database-backed content management, localized project demo media, and a security-focused Backend-for-Frontend (BFF) administration workspace.
 
-The subsequent [privacy update](docs/PRIVACY_UPDATE.md) restricts direct contact to the form and LinkedIn. Owner email/phone details are not part of the public contract. Submitted messages stay private in PostgreSQL; no notification email is sent.
+> **Deployment status:** The application is complete and verified locally against PostgreSQL 17, with Docker and cloud deployment configurations prepared for **Vercel**, **Render**, and **Neon**. Public production deployment is pending final hosting rollout.
 
-See [frontend architecture](docs/FRONTEND.md), [Phase 3 verification](docs/PHASE_3_VERIFICATION.md) and [Phase 3 file inventory](docs/PHASE_3_FILES.md). Historical phase reports remain unchanged.
+---
 
-See [the roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md), [Phase 2 verification](docs/PHASE_2_VERIFICATION.md), [API contracts](docs/API.md), [database workflow](docs/DATABASE.md) and [troubleshooting](docs/TROUBLESHOOTING.md). The [Phase 1 report](docs/PHASE_1_VERIFICATION.md) is retained as a historical record.
+## Key Features
+
+- **Bilingual Localization (EN / TR):** Dedicated `/en` and `/tr` routes serving localized profile, experience, education, skills, project descriptions, gallery alt text, and demo videos.
+- **Premium Dark & Light Themes:** Responsive desktop and mobile layouts styled with consistent dark and light theme tokens.
+- **Database-Backed Content Model:** Projects, technologies, ordered screenshot galleries, work experience, education, skills, social links, and site settings are stored in PostgreSQL and served dynamically.
+- **Interactive Project Detail Pages:** Native HTML5 demo video playback (`preload="none"`, non-autoplay, language-matched MP4s) and responsive 16:9 screenshot galleries with full-size image links.
+- **Protected Administration Workspace:** Private `/en/admin` and `/tr/admin` CMS for creating, editing, ordering, publishing, and unpublishing portfolio records and reviewing contact messages.
+- **Persistent Contact Form:** Validated visitor inquiries stored privately in PostgreSQL with rate limiting and honeypot filtering.
+- **SEO & Fresh Publication State:** Structured JSON-LD metadata, bilingual alternates, dynamic `/sitemap.xml` reflecting live published projects, and `no-store` headers preventing withdrawn draft disclosure.
+- **Layered Security Controls:** Server-side hashed admin sessions, BFF gateway authentication, strict Origin/header CSRF validation, account lockout, and request rate limiting.
+
+---
+
+## Featured Projects
+
+Interactive English and Turkish walkthrough videos and complete screenshot galleries for both projects are integrated directly into the portfolio's `/en/projects/[slug]` and `/tr/projects/[slug]` detail views.
+
+### RecoMind
+
+An embedding-based personalized **movie, TV series, and book recommendation platform** operating over a verified catalog of **4,916 real records** (2,077 movies, 984 TV series, and 1,855 books). Built with Django REST Framework, an isolated FastAPI recommendation service, PostgreSQL, and `pgvector`, the ranking engine combines 384-dimensional Sentence Transformers (`all-MiniLM-L6-v2`) embeddings with rating-weighted K-means taste clustering, cosine similarity, cold-start fallbacks, and diversity penalties.
+
+- **Team & Role:** Developed by a three-person Computer Engineering graduation project team. My contribution focused on the **recommendation engine, embedding pipelines, offline ETL scripts, and PostgreSQL/`pgvector` integration**.
+- **Portfolio Media:** 10 full-HD screenshots and localized EN/TR demo walkthroughs (`frontend/public/media/projects/recomind/`).
+
+![RecoMind personalized movie recommendations](frontend/public/media/projects/recomind/screenshots/06-personalized-movies.webp)
+
+*Preview uses TMDB poster imagery for catalog demonstration; this product uses the TMDB API but is not endorsed or certified by TMDB.*
+
+### DocuMind
+
+An AI-assisted **document management and cross-lingual semantic search platform** built with **ASP.NET Core**, **Next.js**, **FastAPI**, **PostgreSQL**, and **`pgvector`**. Uploaded PDF and DOCX documents pass through an asynchronous Python AI pipeline supporting PyMuPDF text extraction, parallel **Tesseract OCR fallback** for image-only pages, **Google Gemini** summarization and 10-keyword extraction, and local multilingual embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) for hybrid literal and semantic search across Turkish and English queries.
+
+- **Portfolio Media:** 7 full-HD screenshots and localized EN/TR demo walkthroughs showing live PDF upload, Gemini processing, cross-lingual semantic search, and authenticated inline PDF preview (`frontend/public/media/projects/documind/`).
+
+![DocuMind cross-lingual Turkish semantic search results](frontend/public/media/projects/documind/screenshots/03-turkish-semantic-search.webp)
+
+---
+
+## Technology Stack
+
+| Layer | Verified Implementation |
+| --- | --- |
+| **Frontend** | Next.js 16.4.6 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, `next-themes`, `lucide-react`, `react-hook-form`, `zod` |
+| **Backend** | ASP.NET Core 10 (.NET 10), C#, layered architecture (`Domain`, `Application`, `Infrastructure`, `Api`) |
+| **Database** | PostgreSQL 17, Entity Framework Core 10, Npgsql, explicit SQL migrations |
+| **Auth & Security** | ASP.NET Core Identity, server-side SHA-256 hashed sessions, Next.js Admin BFF proxy, `HttpOnly`/`SameSite=Strict` cookies, exact-Origin CSRF checks, login & contact rate limiting |
+| **Testing** | xUnit 2.9 + `Microsoft.AspNetCore.Mvc.Testing` (against disposable PostgreSQL databases), Vitest 5, Testing Library, `axe-core`, ESLint, `tsc --noEmit` |
+| **Hosting (Planned)** | Vercel (frontend), Render (Docker backend), Neon (managed PostgreSQL) — configured in `deploy/`, not yet publicly deployed |
+
+---
+
+## Architecture
+
+The public site and administration workspace are served by Next.js, which communicates with the ASP.NET Core REST API over internal server-to-server requests. Browser contact submissions post directly to the API under explicit CORS rules. Administrative actions never expose raw bearer tokens to the browser: Next.js acts as a BFF that stores the session token in an `HttpOnly` cookie, validates same-origin CSRF headers, and forwards authenticated requests with a server-only gateway key.
 
 ```mermaid
 flowchart LR
-    Browser --> Next[Next.js public pages / authenticated admin BFF]
-    Next -->|Cached public GET| API[ASP.NET Core 10 API]
-    Browser -->|Contact POST, explicit CORS| API
-    API --> DB[(PostgreSQL 17)]
+    Browser[Browser] -->|Public SSR / Media| Next[Next.js 16 Frontend]
+    Browser -->|Admin UI + HttpOnly Cookie + CSRF| BFF[Next.js Admin BFF]
+    Browser -->|POST /api/contact via explicit CORS| API[ASP.NET Core 10 API]
+    Next -->|Public GET, no-store on projects| API
+    BFF -->|Bearer Session + Gateway Key| API
+    API -->|EF Core / Npgsql| DB[(PostgreSQL 17)]
 ```
 
-## Structure
+### Repository Layout
 
 ```text
-frontend/                    Next.js App Router, TypeScript, Tailwind CSS
-backend/Portfolio.slnx        .NET 10 solution
-backend/src/Portfolio.Api/    Public controllers, errors, rate limiting, OpenAPI, health
-backend/src/Portfolio.Application/  DTOs, contact service, validation, persistence contracts
-backend/src/Portfolio.Domain/       Content entities and relationships
-backend/src/Portfolio.Infrastructure/  EF Core, migrations, seed, public queries, persistence
-backend/tests/Portfolio.Tests/  xUnit tests against real disposable PostgreSQL databases
-scripts/                     Local Windows helpers and cross-platform HTTP smoke tests
-docs/                        Roadmap, architecture, setup troubleshooting, verification
-docker-compose.yml           Local frontend/API/PostgreSQL orchestration
+frontend/                              Next.js 16 App Router, TypeScript, public & admin UI, static demo media
+backend/Portfolio.slnx                 .NET 10 layered solution (Domain, Application, Infrastructure, Api)
+backend/tests/Portfolio.Tests/         xUnit unit and disposable-PostgreSQL integration tests
+deploy/                                Production environment templates (Render, Vercel) and rehearsal guards
+scripts/                               Local environment, database, provisioning, and verification helpers
+docs/                                  Architecture, API, database, security, and deployment documentation
+docker-compose.yml                     Local PostgreSQL, API, and frontend orchestration
 ```
 
-## Local Docker setup
+---
 
-Prerequisite: Docker Engine/Desktop with Linux containers and Compose v2 or newer. **This workspace already has migrated data in the Docker volume; use the short restart sequence below. Do not initialize a second native database.**
+## Local Development
+
+Prerequisites: **Docker Desktop** (Linux containers, Compose v2+), or **Node.js 22+**, **.NET 10 SDK**, and **PostgreSQL 17** for native execution.
+
+### Restarting an Existing Local Environment
+
+If this workspace already has an initialized Docker PostgreSQL volume:
 
 ```powershell
-docker desktop start
 docker compose up -d
 ```
 
-After source changes, run `docker compose build frontend` and `docker compose up -d frontend`. For a **new checkout with a new empty database**, use:
+> Never run `docker compose down -v` during normal development — the `-v` flag deletes the PostgreSQL data volume.
+
+### Fresh Checkout Setup (Empty Database)
+
+1. Generate local ignored environment settings (never commit `.env`):
 
 ```powershell
 ./scripts/Initialize-LocalEnvironment.ps1
-docker compose config --quiet
+```
+
+2. Start PostgreSQL, build services, apply EF Core migrations explicitly, seed baseline content once, and bring up the stack:
+
+```powershell
 docker compose up -d postgres
 docker compose build
 docker compose run --rm api dotnet ef database update --no-build --project src/Portfolio.Infrastructure --startup-project src/Portfolio.Api
 docker compose run --rm api dotnet run --project src/Portfolio.Api --no-build --no-launch-profile -- --seed
-docker compose up --build -d
-docker compose ps
-node --test scripts/smoke-test.mjs
+docker compose up -d
 ```
 
-Open http://localhost:3000/en or http://localhost:3000/tr. The original **Check connections** screen is preserved at http://localhost:3000/diagnostics. API liveness: http://localhost:5080/health. Database readiness: http://localhost:5080/health/ready. Development OpenAPI: http://localhost:5080/openapi/v1.json.
-
-On other operating systems, copy `.env.example` to `.env`, set a generated password using at least 24 letters/digits/underscores/hyphens, then run the Compose commands. Compose reads the root `.env`. Do not share or commit it. Services use internal DNS (`api`, `postgres`) inside containers, not host loopback URLs.
-
-`docker compose stop` stops services and preserves containers and data. `docker compose down` also preserves the named database volume. Never add `-v` in ordinary development: it deletes the database volume. Rebuilding images is necessary after source changes with this development configuration.
-
-## Native Windows setup (without Docker)
-
-The following is an alternative for **new workspaces**, not a switch command for this migrated workspace. The old native data here is an offline rollback snapshot; see [database selection and backup history](docs/DATABASE.md). For fast frontend development with the current database, leave Docker PostgreSQL/API running, stop only `docker compose stop frontend`, then run `npm run dev` in `frontend/`.
-
-Prerequisites: Node.js 22 LTS, .NET SDK 10, PostgreSQL 17 command-line tools. `global.json` accepts stable .NET 10 feature bands. A workspace-local SDK, if present at `.tools/dotnet`, is used by the API helper; otherwise install the official .NET 10 SDK yourself.
+3. Provision a local administrator account interactively (no default credentials exist):
 
 ```powershell
-# Run in the project root. Creates ignored local settings without overwriting existing files.
-./scripts/Initialize-LocalEnvironment.ps1
-# Uses an isolated workspace cluster, not your existing PostgreSQL service.
-./scripts/Start-LocalPostgres.ps1
-# Explicit schema/content initialization. Never performed automatically at API startup.
-./scripts/Invoke-LocalDatabase.ps1 -Action Migrate
-./scripts/Invoke-LocalDatabase.ps1 -Action Seed
-# In terminal 1:
-./scripts/Start-LocalApi.ps1
-# In terminal 2:
-cd frontend
-npm ci
-npm run dev
+./scripts/Provision-Administrator.ps1
 ```
 
-If PostgreSQL is installed elsewhere, pass `-PostgresBin 'C:\path\to\PostgreSQL\bin'`. The PostgreSQL start script creates a local database and random password; the separate migration command creates application tables. Stop native API/frontend with Ctrl+C and the owned database with `./scripts/Stop-LocalPostgres.ps1`. Data remains in `.local/postgres`.
+Once running, the public application is available at `http://localhost:3000/en` and `http://localhost:3000/tr`, the admin workspace at `http://localhost:3000/en/admin`, and API health checks at `http://localhost:5080/health` and `http://localhost:5080/health/ready`.
 
-Alternatively, use your own local PostgreSQL database and set `ConnectionStrings__DefaultConnection` before running `dotnet run --project backend/src/Portfolio.Api`. The API does not automatically load root `.env`; the PowerShell helper translates local settings into its environment. For shell sessions using the portable SDK, use `./.tools/dotnet/dotnet.exe` in place of `dotnet`.
+For native Windows execution, build/test commands, and troubleshooting, see [docs/DATABASE.md](docs/DATABASE.md) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Build and verification
+---
 
-```powershell
-dotnet restore backend/Portfolio.slnx --locked-mode --configfile backend/NuGet.Config
-dotnet build backend/Portfolio.slnx --configuration Release --no-restore
-cd frontend
-npm ci
-npm run typecheck
-npm run lint
-npm test
-npm run build
-cd ..
-```
+## Security and Privacy
 
-The backend integration and HTTP smoke scripts require the [verified local rehearsal target](deploy/rehearsal/README.md). The production image suite checks database unavailability with its own isolated API container.
+- **Private Contact Handling:** Visitor contact submissions are validated and persisted privately in PostgreSQL; no owner email address or phone number is exposed through public APIs.
+- **Publication Boundary:** Draft projects and items inside unpublished categories return `404` publicly and are excluded from `/sitemap.xml`. Project pages and API fetches enforce `no-store` caching so withdrawn content does not reappear.
+- **Administrative Protection:** Admin endpoints require an explicitly provisioned Identity account, server-side hashed session validation, a server-only gateway key, strict Origin + `X-Admin-Request` CSRF checks, account lockout, and rate limiting.
+- **Media Validation:** Project demo video fields are restricted by server-side validation to same-origin `/media/projects/*.mp4` paths, preventing arbitrary external or tracking embeds.
+- **Secret Management:** Local `.env` files, database dumps, and private credentials are excluded by `.gitignore`. All production database connection strings and gateway secrets are supplied exclusively through hosting environment variables.
 
-Backend tests cover contact validation, persistence, query contracts, publishing, CORS, rate limiting, database errors, relational constraints, seed idempotency and migration rollback/reapply. They require real PostgreSQL and fail explicitly if it is unavailable. The test fixture creates and deletes only its own randomly named `portfolio_tests_*` databases.
+---
 
-## Environment variables
+## Documentation
 
-| Variable | Consumer | Purpose |
-| --- | --- | --- |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Root Compose/native helpers | Isolated local DB name and credentials; password required |
-| `POSTGRES_PORT` | Compose/native helpers | Host DB port, default 5433 |
-| `API_PORT`, `FRONTEND_PORT` | Compose/native helper configuration | Host ports, defaults 5080 and 3000 |
-| `API_INTERNAL_BASE_URL` | Next.js server only | Native `http://localhost:5080`; Compose `http://api:8080` |
-| `NEXT_PUBLIC_API_BASE_URL` | Browser contact form | Non-secret public API URL; `http://localhost:5080` locally; embedded at production build time |
-| `ConnectionStrings__DefaultConnection` | ASP.NET Core only | Required Npgsql key/value connection string |
-| `ASPNETCORE_ENVIRONMENT` | ASP.NET Core | Development enables OpenAPI |
-| `PORT` | ASP.NET Core | Optional explicit port, binds `0.0.0.0`; Compose sets 8080 |
-| `ASPNETCORE_URLS` | ASP.NET Core | Native binding when PORT is unset |
-| `AllowedOrigins__0` (and numbered entries) | ASP.NET Core | Explicit browser origins; no trailing slash or wildcard |
-| `NEXT_TELEMETRY_DISABLED` | Next.js | Compose disables framework telemetry |
-| `PORTFOLIO_TEST_POSTGRES` | Backend integration tests only | Local PostgreSQL connection with CREATE DATABASE permission; set by Test-Backend.ps1, never sent to frontend |
+| Topic | Document |
+| --- | --- |
+| System Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Frontend Architecture | [docs/FRONTEND.md](docs/FRONTEND.md) |
+| REST API Contracts | [docs/API.md](docs/API.md) |
+| Database & Migrations | [docs/DATABASE.md](docs/DATABASE.md) |
+| Authentication & Admin CMS | [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) · [docs/ADMIN_DASHBOARD.md](docs/ADMIN_DASHBOARD.md) |
+| Security & Privacy | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) · [docs/PRIVACY_UPDATE.md](docs/PRIVACY_UPDATE.md) |
+| Deployment Architecture & Guide | [docs/DEPLOYMENT_ARCHITECTURE.md](docs/DEPLOYMENT_ARCHITECTURE.md) · [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) |
+| Project Media Content Sheet | [docs/PROJECT_MEDIA_CONTENT.md](docs/PROJECT_MEDIA_CONTENT.md) |
+| Troubleshooting | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
 
-If you change native ports, update both API URLs in `frontend/.env.local`, set `$env:PORT='<frontend-port>'` before `npm run dev`, configure the API's allowed browser origin, and set smoke-test URLs. Compose wires local ports automatically. `NEXT_PUBLIC_API_BASE_URL` is a public origin, never a secret or database connection string.
+---
 
-## Deployment preparation
+## Author
 
-There are no default administrator credentials or public content CRUD endpoints. Administrators are explicitly provisioned; content management requires authorization. Phase 6A provides a separate production backend Dockerfile, environment templates and an inactive CI template; see [deployment architecture](docs/DEPLOYMENT_ARCHITECTURE.md) and [6A verification](docs/PHASE_6A_VERIFICATION.md). Phase 6B documents owner-executed deployment. Production migration/provisioning must not use local helpers that load `.env`. No push, deployment or external resource creation was performed.
-# Phase 4 administration
+**Abdullah Akdeniz — Software Developer**
 
-The implemented local admin workspace is at `/en/admin` and `/tr/admin`.
-See [authentication](docs/AUTHENTICATION.md), [admin operations](docs/ADMIN_DASHBOARD.md)
-and [current verification](docs/PHASE_4_VERIFICATION.md). Provision an owner account
-explicitly with `./scripts/Provision-Administrator.ps1`; no default credentials exist.
-Phase 4 final browser verification is still tracked separately from implementation.
-Subsequent Phase 5 approvals and conditional acceptance are recorded in [Phase 5 verification](docs/PHASE_5_VERIFICATION.md). Phase 6B is documentation only; the complete owner workflow is in [DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md). Its commands are instructions for the owner, not evidence of executed cloud operations.
+GitHub: https://github.com/Akdeniz52
