@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Portfolio.Application;
 
 namespace Portfolio.Api.Controllers;
@@ -9,7 +8,7 @@ namespace Portfolio.Api.Controllers;
 public sealed class ContactController(ContactService service) : ControllerBase
 {
     [HttpPost]
-    [EnableRateLimiting("contact")]
+    [ContactRateLimited]
     [RequestSizeLimit(32768)]
     [ProducesResponseType<ContactReceipt>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

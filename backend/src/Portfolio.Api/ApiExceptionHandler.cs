@@ -15,6 +15,8 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
         ProblemDetails detail;
         if (exception is RequestValidationException validation)
             detail = new ValidationProblemDetails(validation.Errors) { Status = 400, Title = tr ? "İstek doğrulanamadı." : "Request validation failed." };
+        else if (exception is TurnstileUnavailableException)
+            detail = new ProblemDetails { Status = 503, Title = tr ? "Güvenlik doğrulama servisi geçici olarak kullanılamıyor." : "Security verification service is temporarily unavailable." };
         else if (exception is AdminNotFoundException)
             detail = new ProblemDetails { Status = 404, Title = tr ? "Kayıt bulunamadı." : "Record not found." };
         else if (exception is AdminConflictException or DbUpdateConcurrencyException)

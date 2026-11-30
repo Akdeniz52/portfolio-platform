@@ -59,6 +59,25 @@ export function clientAttribution(
   );
 }
 
+export function contactClientAttribution(
+  headers: Headers,
+  env: Environment,
+): string | undefined {
+  const secret = env.ADMIN_GATEWAY_KEY;
+  if (!secret || secret.length < 64 || secret.trim() !== secret) return;
+  const mode = env.ADMIN_CLIENT_INGRESS ?? "unknown";
+  if (mode !== "vercel") return;
+  if (env.VERCEL !== "1" || env.VERCEL_ENV !== "production") return;
+  const ip = normalizeClientIp(headers.get("x-forwarded-for"));
+  if (!ip) return;
+  return (
+    "v1:" +
+    createHmac("sha256", secret)
+      .update("portfolio:contact:client:v1\0" + ip)
+      .digest("hex")
+  );
+}
+
 export function safeRetryAfter(value: string | null): string | undefined {
   return value && /^(?:[1-9]|[1-5][0-9]|60)$/.test(value) ? value : undefined;
 }

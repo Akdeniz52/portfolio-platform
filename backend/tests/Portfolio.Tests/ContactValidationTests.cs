@@ -4,7 +4,13 @@ namespace Portfolio.Tests;
 
 public sealed class ContactValidationTests
 {
-    private static readonly ContactRequest Valid = new("Jane Doe", "jane@example.com", "Project enquiry", "I would like to discuss a software project.");
+    private static readonly ContactRequest Valid = new(
+        "Jane Doe",
+        "jane@example.com",
+        "Project enquiry",
+        "I would like to discuss a software project.",
+        null,
+        PortfolioFactory.ValidTurnstileToken);
 
     [Theory]
     [InlineData(null)]
@@ -24,12 +30,14 @@ public sealed class ContactValidationTests
         Assert.Contains("email", Assert.Throws<RequestValidationException>(() => ContactService.Validate(Valid with { Email = email }, ContentLanguage.En)).Errors);
 
     [Fact]
-    public void LengthsAndHoneypotAreEnforced()
+    public void LengthsAndHoneypotAreEnforcedWithoutLeakingHoneypotFieldName()
     {
         var request = Valid with { Name = new('x', 101), Email = new('x', 255), Subject = new('x', 201), Message = new('x', 5001), Website = "https://spam.invalid" };
         var error = Assert.Throws<RequestValidationException>(() => ContactService.Validate(request, ContentLanguage.Tr));
         Assert.Equal(5, error.Errors.Count);
         Assert.Contains("karakter", error.Errors["name"][0]);
+        Assert.Contains("request", error.Errors.Keys);
+        Assert.DoesNotContain("website", error.Errors.Keys, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -44,14 +52,14 @@ public sealed class ContactValidationTests
     public async Task InvalidSubmissionDoesNotCallStore()
     {
         var store = new RecordingStore();
-        await Assert.ThrowsAsync<RequestValidationException>(() => new ContactService(store).SubmitAsync(Valid with { Message = "short" }, ContentLanguage.En, default));
+        await Assert.ThrowsAsync<RequestValidationException>(() => new ContactService(store, new StubTurnstileVerifier()).SubmitAsync(Valid with { Message = "short" }, ContentLanguage.En, default));
         Assert.False(store.Called);
     }
 
     [Fact]
     public async Task StorageFailureIsNotReportedAsSuccess()
     {
-        await Assert.ThrowsAsync<IOException>(() => new ContactService(new FailingStore()).SubmitAsync(Valid, ContentLanguage.En, default));
+        await Assert.ThrowsAsync<IOException>(() => new ContactService(new FailingStore(), new StubTurnstileVerifier()).SubmitAsync(Valid, ContentLanguage.En, default));
     }
 
     [Theory]

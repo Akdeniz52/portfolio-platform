@@ -20,6 +20,10 @@ export function validateDeploymentEnvironment(env) {
     throw new Error('Both API origins must target the same Render service');
   if (!env.ADMIN_GATEWAY_KEY || env.ADMIN_GATEWAY_KEY.length < 64 || env.ADMIN_GATEWAY_KEY.trim() !== env.ADMIN_GATEWAY_KEY)
     throw new Error('ADMIN_GATEWAY_KEY must contain at least 64 characters without surrounding whitespace');
+  const turnstileKey = env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  if (!turnstileKey || turnstileKey.trim() !== turnstileKey || turnstileKey.length < 16 ||
+      /^[123]x0{18,40}[A-Z]{2}$/.test(turnstileKey) || /YOUR-|REPLACE/i.test(turnstileKey))
+    throw new Error('NEXT_PUBLIC_TURNSTILE_SITE_KEY must be a real non-placeholder Cloudflare Turnstile site key');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

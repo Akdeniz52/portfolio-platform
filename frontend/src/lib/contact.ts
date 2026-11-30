@@ -39,6 +39,7 @@ export function contactSchema(t: Dictionary) {
       .max(5000, t.messageError)
       .refine((v) => noControls(v, true), t.controlsError),
     website: z.string(),
+    turnstileToken: z.string(),
   });
 }
 export class ContactError extends Error {
@@ -73,21 +74,16 @@ export async function submitContact(
   locale: Locale,
   signal: AbortSignal,
 ) {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL;
-  if (!base) throw new ContactError("unavailable");
   let response: Response;
   try {
-    response = await fetch(
-      `${base.replace(/\/$/, "")}/api/contact?lang=${locale}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        signal,
-        credentials: "omit",
-        cache: "no-store",
-      },
-    );
+    response = await fetch(`/api/contact?lang=${locale}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal,
+      credentials: "omit",
+      cache: "no-store",
+    });
   } catch {
     throw new ContactError(signal.aborted ? "timeout" : "network");
   }

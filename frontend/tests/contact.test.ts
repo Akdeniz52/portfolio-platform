@@ -7,6 +7,7 @@ const valid = {
   subject: "An enquiry",
   message: "A sufficiently long message.",
   website: "",
+  turnstileToken: "test-turnstile-token",
 };
 describe("contact validation", () => {
   it.each(["en", "tr"] as const)(
@@ -50,7 +51,6 @@ describe("contact validation", () => {
 });
 describe("contact HTTP outcomes", () => {
   function setup(status: number, body = {}, headers = {}) {
-    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://localhost:5080");
     const fetcher = vi
       .fn()
       .mockResolvedValue(
@@ -59,11 +59,11 @@ describe("contact HTTP outcomes", () => {
     vi.stubGlobal("fetch", fetcher);
     return fetcher;
   }
-  it("only confirms 201 and preserves language, honeypot and omit-credentials", async () => {
+  it("only confirms 201 and preserves language, honeypot, turnstile token, and omit-credentials", async () => {
     const fetcher = setup(201);
     await submitContact(valid, "tr", new AbortController().signal);
     expect(fetcher).toHaveBeenCalledWith(
-      "http://localhost:5080/api/contact?lang=tr",
+      "/api/contact?lang=tr",
       expect.objectContaining({
         credentials: "omit",
         body: JSON.stringify(valid),

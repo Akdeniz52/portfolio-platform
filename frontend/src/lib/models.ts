@@ -76,4 +76,5 @@ export interface ContactRequest {
   subject: string;
   message: string;
   website: string;
+  turnstileToken: string;
 }

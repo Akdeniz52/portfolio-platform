@@ -14,7 +14,13 @@ public sealed class PublicApiTests(DatabaseFixture database) : IClassFixture<Dat
 {
     private PortfolioFactory factory = null!;
     private HttpClient client = null!;
-    private static readonly ContactRequest Valid = new(" Jane Doe ", "jane@example.com", "Project enquiry", "I would like to discuss a software project.");
+    private static readonly ContactRequest Valid = new(
+        " Jane Doe ",
+        "jane@example.com",
+        "Project enquiry",
+        "I would like to discuss a software project.",
+        null,
+        PortfolioFactory.ValidTurnstileToken);
 
     public async Task InitializeAsync()
     {

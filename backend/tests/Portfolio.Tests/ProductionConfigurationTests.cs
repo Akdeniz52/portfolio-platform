@@ -5,12 +5,28 @@ namespace Portfolio.Tests;
 
 public sealed class ProductionConfigurationTests
 {
+    private const string ValidTurnstileSecret = "0x4AAAAAAA_real_shape_production_turnstile_secret_value";
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("short")]
     public void MissingOrShortGatewayFailsClosed(string? gateway) =>
-        Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate(["https://portfolio.example.invalid"], gateway));
+        Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate(["https://portfolio.example.invalid"], gateway, ValidTurnstileSecret));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("short")]
+    [InlineData("1x0000000000000000000000000000000AA")]
+    [InlineData("2x0000000000000000000000000000000AA")]
+    [InlineData("3x0000000000000000000000000000000AA")]
+    [InlineData("REPLACE_WITH_TURNSTILE_SECRET")]
+    [InlineData("YOUR-TURNSTILE-SECRET-KEY")]
+    [InlineData(" 0x4AAAAAAA_real_shape_production_turnstile_secret_value ")]
+    public void MissingPlaceholderOrDummyTurnstileSecretFailsClosed(string? secret) =>
+        Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate(["https://portfolio.example.invalid"], new string('a', 64), secret));
 
     [Theory]
     [InlineData("http://portfolio.example.invalid")]
@@ -20,13 +36,13 @@ public sealed class ProductionConfigurationTests
     [InlineData("https://[::1]")]
     [InlineData("https://preview.localhost")]
     public void InsecureProductionOriginsAreRejected(string origin) =>
-        Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate([origin], new string('a', 64)));
+        Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate([origin], new string('a', 64), ValidTurnstileSecret));
 
     [Fact]
-    public void EmptyOriginsAreRejected() => Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate([], new string('a', 64)));
+    public void EmptyOriginsAreRejected() => Assert.Throws<InvalidOperationException>(() => ProductionConfiguration.Validate([], new string('a', 64), ValidTurnstileSecret));
 
     [Fact]
-    public void HttpsOriginAndGatewayAreAccepted() => ProductionConfiguration.Validate(["https://portfolio.example.invalid"], new string('a', 64));
+    public void HttpsOriginGatewayAndTurnstileSecretAreAccepted() => ProductionConfiguration.Validate(["https://portfolio.example.invalid"], new string('a', 64), ValidTurnstileSecret);
 
     [Fact]
     public void NeonTemplateUsesSupportedSecureConnectionOptions()

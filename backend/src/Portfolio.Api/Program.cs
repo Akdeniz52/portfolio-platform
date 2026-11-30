@@ -51,6 +51,11 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddDbContext<PortfolioDbContext>((services, options) => options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
 builder.Services.AddScoped<IPortfolioReader, PortfolioReader>();
 builder.Services.AddScoped<IContactMessageStore, ContactMessageStore>();
+builder.Services.AddHttpClient("turnstile", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<ITurnstileVerifier, CloudflareTurnstileVerifier>();
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<PortfolioSeeder>();
 builder.Services.AddScoped<AdminContentService>();
@@ -69,11 +74,9 @@ builder.Services.AddAuthentication(AdminSessionService.Scheme)
 builder.Services.AddAuthorization(options => options.AddPolicy("Administrator", policy => policy.RequireAuthenticatedUser().RequireRole(AdminSessionService.Role)));
 builder.Services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
 builder.Services.AddSingleton<LoginRateLimiting>();
+builder.Services.AddSingleton<ContactRateLimiting>();
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy("contact", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.OnRejected = async (context, ct) =>
     {
         context.HttpContext.Response.StatusCode = 429;
@@ -92,8 +95,22 @@ if (origins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri)
     || origin.Contains('*') || origin.EndsWith('/')))
     throw new InvalidOperationException("AllowedOrigins must contain explicit HTTP(S) origins without trailing slashes.");
 
+var turnstileSecret = builder.Configuration["Turnstile:SecretKey"];
 if (builder.Environment.IsProduction())
-    ProductionConfiguration.Validate(origins, builder.Configuration["AdminGateway:Key"]);
+    ProductionConfiguration.Validate(origins, builder.Configuration["AdminGateway:Key"], turnstileSecret);
+
+var configuredHost = builder.Configuration["Turnstile:ExpectedHostname"]?.Trim();
+var allowedTurnstileHosts = !string.IsNullOrEmpty(configuredHost)
+    ? [configuredHost]
+    : origins.Select(o => new Uri(o).Host).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+builder.Services.AddSingleton(new TurnstileOptions
+{
+    SecretKey = turnstileSecret,
+    VerifyUrl = builder.Configuration["Turnstile:VerifyUrl"] is { Length: > 0 } verifyUrl
+        ? verifyUrl : TurnstileOptions.DefaultVerifyUrl,
+    AllowedHostnames = allowedTurnstileHosts,
+    EnforceHostname = builder.Environment.IsProduction() || !string.IsNullOrEmpty(configuredHost)
+});
 
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
@@ -102,8 +119,16 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 }));
 
 builder.Services.AddOptions<Microsoft.AspNetCore.RateLimiting.RateLimiterOptions>()
-    .Configure<LoginRateLimiting>((options, login) => options.GlobalLimiter = login.Limiter);
+    .Configure<LoginRateLimiting, ContactRateLimiting>((options, login, contact) =>
+        options.GlobalLimiter = PartitionedRateLimiter.CreateChained(login.Limiter, contact.Limiter));
 var app = builder.Build();
+if (app.Environment.IsProduction() && forwardedProxy is null)
+{
+    app.Logger.LogWarning(
+        "ForwardedProxy is disabled in Production: direct client IPs are not derived from X-Forwarded-For. " +
+        "Per-visitor contact rate limiting relies on verified BFF attribution (X-Admin-Gateway + X-Contact-Client); " +
+        "direct requests fall back to peer connection IP plus the aggregate limit.");
+}
 if (provisionRequested) { await AdminProvisioning.RunAsync(app.Services); return; }
 if (seedRequested)
 {
@@ -137,6 +162,7 @@ app.UseCors();
 // abuse before bearer authentication can issue an unbounded session DB query.
 app.UseRateLimiter();
 app.Use(LoginRateLimiting.ValidateAsync);
+app.Use(ContactRateLimiting.ValidateAsync);
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

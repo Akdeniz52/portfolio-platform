@@ -17,7 +17,13 @@ public sealed class PersistenceTests(DatabaseFixture database) : IClassFixture<D
     {
         await using var db = database.CreateContext();
         await db.Database.MigrateAsync();
-        Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(
+            [
+                "20261013162248_InitialPortfolio",
+                "20261101183223_AddAdministratorIdentity",
+                "20261126182858_AddProjectDemoVideos"
+            ],
+            (await db.Database.GetAppliedMigrationsAsync()).ToArray());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.False(db.Database.HasPendingModelChanges());
     }

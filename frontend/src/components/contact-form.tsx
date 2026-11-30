@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowUpRight, CheckCircle2, LoaderCircle } from "lucide-react";
@@ -7,12 +7,17 @@ import { dictionaries, type Locale } from "@/lib/i18n";
 import { contactSchema, ContactError, submitContact } from "@/lib/contact";
 import type { ContactRequest } from "@/lib/models";
 import { Button } from "./ui/button";
+import { TurnstileWidget } from "./turnstile-widget";
 
 export function ContactForm({ locale }: { locale: Locale }) {
   const t = dictionaries[locale];
   const [notice, setNotice] = useState("");
   const [success, setSuccess] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileError, setTurnstileError] = useState("");
+  const [turnstileUnavailable, setTurnstileUnavailable] = useState(false);
+  const [resetSignal, setResetSignal] = useState(0);
   const controller = useRef<AbortController | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const {
@@ -29,25 +34,75 @@ export function ContactForm({ locale }: { locale: Locale }) {
       subject: "",
       message: "",
       website: "",
+      turnstileToken: "",
     },
   });
   useEffect(() => () => controller.current?.abort(), []);
+
+  const handleTurnstileToken = useCallback((token: string) => {
+    setTurnstileToken(token);
+    setTurnstileError("");
+    setTurnstileUnavailable(false);
+  }, []);
+
+  const handleTurnstileExpired = useCallback(() => {
+    setTurnstileToken("");
+    setTurnstileError(t.turnstileExpired);
+  }, [t.turnstileExpired]);
+
+  const handleTurnstileError = useCallback(() => {
+    setTurnstileToken("");
+    setTurnstileError(t.turnstileFailed);
+  }, [t.turnstileFailed]);
+
+  const handleTurnstileUnavailable = useCallback(() => {
+    setTurnstileToken("");
+    setTurnstileUnavailable(true);
+    setTurnstileError(t.turnstileUnavailable);
+  }, [t.turnstileUnavailable]);
+
+  const resetTurnstile = useCallback(() => {
+    setTurnstileToken("");
+    setTurnstileError("");
+    setResetSignal((count) => count + 1);
+  }, []);
+
   async function onSubmit(data: ContactRequest) {
     if (controller.current) return;
+    const token = turnstileToken.trim();
+    if (!token) {
+      const message = turnstileUnavailable
+        ? t.turnstileUnavailable
+        : turnstileError || t.turnstileMissing;
+      setTurnstileError(message);
+      setSuccess(false);
+      setNotice(message);
+      requestAnimationFrame(() => statusRef.current?.focus());
+      return;
+    }
     controller.current = new AbortController();
     setNotice("");
+    setTurnstileError("");
     setSuccess(false);
     setSlow(false);
     const slowTimer = setTimeout(() => setSlow(true), 8000);
     const timeout = setTimeout(() => controller.current?.abort(), 60000);
     try {
-      await submitContact(data, locale, controller.current.signal);
+      await submitContact(
+        { ...data, turnstileToken: token },
+        locale,
+        controller.current.signal,
+      );
       setSuccess(true);
       setNotice(t.success);
       reset();
+      setTurnstileToken("");
+      setResetSignal((count) => count + 1);
     } catch (error) {
       const failure =
         error instanceof ContactError ? error : new ContactError("network");
+      setTurnstileToken("");
+      setResetSignal((count) => count + 1);
       if (failure.kind === "validation") {
         const messages = {
           name: t.nameError,
@@ -55,18 +110,29 @@ export function ContactForm({ locale }: { locale: Locale }) {
           subject: t.subjectError,
           message: t.messageError,
         };
+        let hasFieldError = false;
         for (const name of ["name", "email", "subject", "message"] as const) {
-          if (failure.fields[name])
+          if (failure.fields[name]) {
             setError(name, { type: "server", message: messages[name] });
+            hasFieldError = true;
+          }
         }
-      }
-      setNotice(
-        failure.kind === "validation"
-          ? t.invalid
-          : failure.kind === "rate" && failure.retrySeconds
+        const turnstileMsg = failure.fields.turnstile?.[0];
+        if (turnstileMsg) {
+          setTurnstileError(turnstileMsg);
+          setNotice(turnstileMsg);
+        } else if (hasFieldError) {
+          setNotice(t.invalid);
+        } else {
+          setNotice(t.rejected);
+        }
+      } else {
+        setNotice(
+          failure.kind === "rate" && failure.retrySeconds
             ? t.retryAfter.replace("{seconds}", String(failure.retrySeconds))
             : t[failure.kind],
-      );
+        );
+      }
     } finally {
       clearTimeout(slowTimer);
       clearTimeout(timeout);
@@ -139,6 +205,34 @@ export function ContactForm({ locale }: { locale: Locale }) {
           autoComplete="off"
           {...register("website")}
         />
+      </div>
+      <div
+        className="turnstile-field"
+        role="group"
+        aria-label={t.turnstileLabel}
+      >
+        <TurnstileWidget
+          locale={locale}
+          resetSignal={resetSignal}
+          onToken={handleTurnstileToken}
+          onExpired={handleTurnstileExpired}
+          onError={handleTurnstileError}
+          onUnavailable={handleTurnstileUnavailable}
+        />
+        {turnstileError && !turnstileUnavailable && (
+          <div className="turnstile-feedback">
+            <p className="field-error" id="turnstile-error">
+              {turnstileError}
+            </p>
+            <button
+              type="button"
+              className="text-link turnstile-retry"
+              onClick={resetTurnstile}
+            >
+              {t.turnstileRetry}
+            </button>
+          </div>
+        )}
       </div>
       <div
         ref={statusRef}

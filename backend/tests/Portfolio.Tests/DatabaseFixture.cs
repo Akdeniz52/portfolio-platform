@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
+using Portfolio.Application;
 using Portfolio.Infrastructure.Persistence;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
@@ -100,13 +103,37 @@ public sealed class DatabaseFixture : IAsyncLifetime
     }
 }
 
-public sealed class PortfolioFactory(string connectionString, string environment = "Development") : WebApplicationFactory<Program>
+public sealed class PortfolioFactory(
+    string connectionString,
+    string environment = "Development",
+    ITurnstileVerifier? turnstileVerifier = null) : WebApplicationFactory<Program>
 {
+    public const string ValidTurnstileToken = "valid-turnstile-token";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
         builder.UseSetting("AllowedOrigins:0", environment == "Production" ? "https://portfolio.example.invalid" : "http://localhost:3000");
         builder.UseSetting("AdminGateway:Key", new string('a', 64));
+        builder.UseSetting("Turnstile:SecretKey", "test-turnstile-secret-key-not-used-in-prod-0123456789");
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<ITurnstileVerifier>();
+            services.AddSingleton<ITurnstileVerifier>(turnstileVerifier ?? new StubTurnstileVerifier());
+        });
     }
+}
+
+public sealed class StubTurnstileVerifier : ITurnstileVerifier
+{
+    public Task<TurnstileResult> VerifyAsync(string? token, CancellationToken cancellationToken) =>
+        Task.FromResult<TurnstileResult>(token?.Trim() switch
+        {
+            null or "" => new(TurnstileStatus.Missing),
+            PortfolioFactory.ValidTurnstileToken => new(TurnstileStatus.Valid),
+            "expired-turnstile-token" => new(TurnstileStatus.ExpiredOrReused),
+            "unavailable-turnstile-token" => new(TurnstileStatus.Unavailable),
+            _ => new(TurnstileStatus.Invalid)
+        });
 }

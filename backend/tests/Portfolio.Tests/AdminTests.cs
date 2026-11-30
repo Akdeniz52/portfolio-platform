@@ -147,7 +147,7 @@ public sealed class AdminTests(DatabaseFixture database) : IClassFixture<Databas
     [Fact] public async Task HostileContactTextRemainsPrivateDataAndDoesNotExecuteSql()
     {
         const string payload = "<img src=x onerror=alert(1)> ' OR 1=1; --";
-        var receipt = await client.PostAsJsonAsync("/api/contact", new ContactRequest("Security fixture", "fixture@example.invalid", "Injection regression", payload));
+        var receipt = await client.PostAsJsonAsync("/api/contact", new ContactRequest("Security fixture", "fixture@example.invalid", "Injection regression", payload, null, PortfolioFactory.ValidTurnstileToken));
         Assert.Equal(HttpStatusCode.Created, receipt.StatusCode);
         Assert.DoesNotContain("fixture@example.invalid", await receipt.Content.ReadAsStringAsync());
         await using var db = database.CreateContext();
@@ -258,7 +258,7 @@ public sealed class AdminTests(DatabaseFixture database) : IClassFixture<Databas
     }
     [Fact] public async Task InboxPaginationReadUnreadDeleteAndPublicPrivacyWork()
     {
-        using var anonymous=factory.CreateClient();var submit=await anonymous.PostAsJsonAsync("/api/contact",new ContactRequest("Test visitor","visitor@example.invalid","Test subject","A disposable Phase Four test message."));Assert.Equal(HttpStatusCode.Created,submit.StatusCode);
+        using var anonymous=factory.CreateClient();var submit=await anonymous.PostAsJsonAsync("/api/contact",new ContactRequest("Test visitor","visitor@example.invalid","Test subject","A disposable Phase Four test message.",null,PortfolioFactory.ValidTurnstileToken));Assert.Equal(HttpStatusCode.Created,submit.StatusCode);
         Assert.DoesNotContain("visitor@example.invalid",await submit.Content.ReadAsStringAsync());await Authorize();var page=await client.GetFromJsonAsync<PageResult<AdminMessage>>("/api/admin/contact-messages?pageSize=1&isRead=false");var message=Assert.Single(page!.Items);Assert.Equal("visitor@example.invalid",message.Email);
         Assert.Equal(HttpStatusCode.NoContent,(await client.PatchAsJsonAsync("/api/admin/contact-messages/"+message.Id,new{isRead=true})).StatusCode);Assert.Empty((await client.GetFromJsonAsync<PageResult<AdminMessage>>("/api/admin/contact-messages?isRead=false"))!.Items);
         await client.PatchAsJsonAsync("/api/admin/contact-messages/"+message.Id,new{isRead=false});Assert.Single((await client.GetFromJsonAsync<PageResult<AdminMessage>>("/api/admin/contact-messages?isRead=false"))!.Items);

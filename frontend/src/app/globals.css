@@ -1129,6 +1129,30 @@ svg {
   overflow: hidden;
   clip-path: inset(50%);
 }
+.turnstile-field {
+  margin-top: 20px;
+}
+.turnstile-container {
+  min-height: 65px;
+}
+.turnstile-feedback {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+}
+.turnstile-feedback .field-error {
+  margin-top: 0;
+}
+.turnstile-retry {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
 .form-notice {
   font-size: 12px;
   color: var(--error);

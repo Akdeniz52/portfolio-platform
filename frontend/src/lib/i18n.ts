@@ -104,6 +104,14 @@ const en = {
   subjectError: "Enter a subject between 3 and 200 characters.",
   messageError: "Enter a message between 10 and 5,000 characters.",
   controlsError: "Remove unsupported control characters.",
+  turnstileLabel: "Security verification",
+  turnstileMissing: "Please complete the security verification before sending.",
+  turnstileExpired:
+    "Security verification expired or was already used. Please verify again.",
+  turnstileFailed: "Security verification failed. Please complete it again.",
+  turnstileUnavailable:
+    "Security verification could not be loaded. Please refresh and try again.",
+  turnstileRetry: "Reset verification",
   unavailableTitle: "A brief pause.",
   unavailableBody:
     "The content service is temporarily unavailable. Please try again shortly.",
@@ -215,6 +223,15 @@ const tr: Dictionary = {
   subjectError: "3–200 karakter uzunluğunda bir konu girin.",
   messageError: "10–5.000 karakter uzunluğunda bir mesaj girin.",
   controlsError: "Desteklenmeyen kontrol karakterlerini kaldırın.",
+  turnstileLabel: "Güvenlik doğrulaması",
+  turnstileMissing: "Göndermeden önce güvenlik doğrulamasını tamamlayın.",
+  turnstileExpired:
+    "Güvenlik doğrulamasının süresi doldu veya daha önce kullanıldı. Lütfen yeniden doğrulayın.",
+  turnstileFailed:
+    "Güvenlik doğrulaması başarısız oldu. Lütfen tekrar doğrulayın.",
+  turnstileUnavailable:
+    "Güvenlik doğrulaması yüklenemedi. Lütfen sayfayı yenileyip tekrar deneyin.",
+  turnstileRetry: "Doğrulamayı yenile",
   unavailableTitle: "Kısa bir ara.",
   unavailableBody:
     "İçerik servisi geçici olarak kullanılamıyor. Lütfen biraz sonra tekrar deneyin.",

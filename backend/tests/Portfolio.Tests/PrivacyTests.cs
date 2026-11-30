@@ -72,7 +72,7 @@ public sealed class PrivacyTests(DatabaseFixture database) : IClassFixture<Datab
     [Fact]
     public async Task InboxAndSenderRemainPrivateAfterSuccessfulSubmission()
     {
-        var request = new ContactRequest("Privacy Test", "sender@example.test", "Private enquiry", "Private message body for persistence verification.");
+        var request = new ContactRequest("Privacy Test", "sender@example.test", "Private enquiry", "Private message body for persistence verification.", null, PortfolioFactory.ValidTurnstileToken);
         var response = await client.PostAsJsonAsync("/api/contact", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var receipt = await response.Content.ReadFromJsonAsync<JsonElement>();
